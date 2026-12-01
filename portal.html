@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Consulta de notas</title>
+<style>
+  :root { --acc:#1f5fa8; --ok:#0d7a35; --bad:#b42318; --mut:#667085; --bd:#e3e7ee; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:#f3f5f9; color:#1d2433; }
+  header { background:var(--acc); color:#fff; padding:14px 16px; }
+  header h1 { margin:0; font-size:19px; }
+  main { max-width:720px; margin:0 auto; padding:14px; }
+  .card { background:#fff; border:1px solid var(--bd); border-radius:12px; padding:14px; margin-bottom:12px; }
+  label { display:block; font-size:13px; color:#444; margin:8px 0 4px; }
+  input { width:100%; font-size:17px; padding:10px; border:1px solid #b9c0cb; border-radius:8px; }
+  button { margin-top:12px; width:100%; font-size:16px; padding:11px; border:0; border-radius:8px; background:var(--acc); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; }
+  .mut { color:var(--mut); font-size:13px; }
+  .err { color:var(--bad); font-weight:600; margin-top:10px; }
+  h2 { font-size:16px; color:var(--acc); margin:0 0 4px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; margin-top:8px; }
+  th, td { text-align:left; padding:7px 5px; border-bottom:1px solid #eef0f4; }
+  th { font-size:12px; color:var(--mut); }
+  td.v { font-weight:700; text-align:right; } .lo { color:var(--bad); } .hi { color:var(--ok); }
+  .big { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
+  .big div { flex:1 1 140px; background:#f6f8fb; border-radius:10px; padding:10px; text-align:center; }
+  .big b { display:block; font-size:26px; }
+  .note { background:#fff7e0; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:8px; }
+  footer { text-align:center; color:var(--mut); font-size:12px; padding:16px; }
+</style>
+</head>
+<body>
+<header><h1>📒 Consulta de notas</h1></header>
+<main>
+  <div class="card" id="login">
+    <form id="f" autocomplete="off">
+      <label for="doc">Número de documento</label>
+      <input id="doc" inputmode="numeric" required>
+      <div id="claveBox"><label for="clave">Clave personal (la que recibiste por correo)</label>
+      <input id="clave" autocapitalize="characters" spellcheck="false"></div>
+      <button id="go">Ver mis notas</button>
+      <div class="err" id="err"></div>
+      <div class="mut" style="margin-top:10px;">Solo tú puedes ver tus notas con estos datos. No los compartas.</div>
+    </form>
+  </div>
+  <div id="out"></div>
+</main>
+<footer>Calificador · desarrollado por JMV</footer>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const normDoc = d => String(d || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+const fmt = (v, d) => v == null ? '—' : (Math.round(v * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
+const hex = u8 => [...u8].map(x => x.toString(16).padStart(2, '0')).join('');
+const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function derive(doc, clave, saltB64, iter) {
+  const pw = normDoc(doc) + '|' + String(clave || '').toUpperCase().replace(/\s/g, '');
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b64d(saltB64), iterations: iter }, base, 384));
+  return { id: hex(bits.subarray(0, 16)), key: await crypto.subtle.importKey('raw', bits.subarray(16, 48), 'AES-GCM', false, ['decrypt']) };
+}
+let index = null;
+async function getJSON(p) { const r = await fetch(p + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('No se pudo cargar ' + p); return r.json(); }
+(async () => {
+  try { index = await getJSON('datos/cursos.json'); if (index.cursos.every(c => c.mode === 'doc')) $('#claveBox').style.display = 'none'; }
+  catch (e) { $('#err').textContent = 'Aún no hay notas publicadas.'; }
+})();
+function render(r) {
+  const cls = v => v == null ? '' : v < r.pass ? 'lo' : 'hi', d = r.dec ?? 1;
+  return `<div class="card"><h2>${esc(r.curso)}</h2><div class="mut">${esc(r.nom)} · N.º ${esc(r.lista)} · actualizado ${esc(new Date(r.act).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }))}</div>
+    ${r.nota ? `<div class="note">${esc(r.nota)}</div>` : ''}
+    <div class="big"><div><span class="mut">${r.grupos.length ? 'Acumulada (sobre lo calificado)' : 'Promedio'}</span><b class="${cls(r.acum)}">${fmt(r.acum, d)}</b></div>${r.lleva != null ? `<div><span class="mut">Lleva (sobre el 100 %)</span><b>${fmt(r.lleva, d)}</b></div>` : ''}</div>
+    ${r.grupos.length ? `<table><tr><th>Grupo</th><th>%</th><th style="text-align:right">Promedio</th></tr>${r.grupos.map(g => `<tr><td>${esc(g.n)}</td><td>${g.w} %</td><td class="v ${cls(g.avg)}">${fmt(g.avg, d)}</td></tr>`).join('')}</table>` : ''}
+    <table><tr><th>Actividad</th><th>Fecha</th><th>Grupo</th><th style="text-align:right">Nota</th></tr>
+    ${r.cols.map(k => `<tr><td>${esc(k.n)}</td><td class="mut">${esc(k.f)}</td><td class="mut">${esc(k.g)}</td><td class="v ${cls(k.v)}">${k.v == null ? '<span class="mut">—</span>' : fmt(k.v, d)}</td></tr>`).join('')}</table>
+    <div class="mut" style="margin-top:6px;">Notas sobre ${fmt(r.max, 1)}; se aprueba con ${fmt(r.pass, 1)}. Si ves un error, escríbele a tu profesor.</div></div>`;
+}
+$('#f').addEventListener('submit', async ev => {
+  ev.preventDefault(); $('#err').textContent = ''; $('#out').innerHTML = '';
+  if (!index) { $('#err').textContent = 'Aún no hay notas publicadas.'; return; }
+  const doc = $('#doc').value, clave = $('#clave').value;
+  if (!normDoc(doc)) { $('#err').textContent = 'Escribe tu número de documento.'; return; }
+  $('#go').disabled = true; $('#go').textContent = 'Buscando…';
+  const found = [];
+  for (const c of index.cursos) {
+    try {
+      const data = await getJSON(c.file);
+      const { id, key } = await derive(doc, c.mode === 'doc' ? '' : clave, data.salt, data.iter);
+      const rec = data.recs[id]; if (!rec) continue;
+      const [iv, ct] = rec.split('.').map(b64d);
+      found.push(JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct))));
+    } catch (e) {}
+  }
+  $('#go').disabled = false; $('#go').textContent = 'Ver mis notas';
+  if (!found.length) { $('#err').textContent = 'Documento o clave incorrectos.'; return; }
+  $('#out').innerHTML = found.map(render).join('') + '<div class="mut" style="text-align:center">Para salir, cierra esta pestaña.</div>';
+  $('#clave').value = '';
+});
+</script>
+</body>
+</html>

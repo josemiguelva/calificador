@@ -1,0 +1,1727 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5fa8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Calificador">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Calificador</title>
+<style>
+  :root { --acc:#1f5fa8; --ok:#0d8a3e; --bad:#c62828; --exp:#1e63d6; --dub:#e07b00; --bg:#f2f4f7; --card:#fff; --bd:#dde2e8; --tx:#1b1f24; --mut:#667085; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--tx); font-family:-apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size:15px; }
+  header { position:sticky; top:0; z-index:5; background:var(--acc); color:#fff; padding:calc(env(safe-area-inset-top) + 10px) 14px 10px; display:flex; align-items:center; gap:10px; }
+  header h1 { font-size:17px; margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header select { max-width:55%; font-size:13px; border-radius:6px; border:none; padding:5px; }
+  main { padding:12px 12px 90px; max-width:900px; margin:0 auto; }
+  nav { position:fixed; bottom:0; left:0; right:0; z-index:6; background:#fff; border-top:1px solid var(--bd); display:flex; padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; background:none; border:none; padding:8px 2px 7px; font-size:11px; color:var(--mut); display:flex; flex-direction:column; align-items:center; gap:2px; }
+  nav button .i { font-size:21px; line-height:1; }
+  #genWrap { position:fixed; left:0; right:0; top:var(--hdrH,52px); bottom:calc(58px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; background:#fff; z-index:4; }
+  .genBar { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 12px; font-size:13px; border-bottom:1px solid var(--bd); background:#f6f7fb; }
+  .genBar a { color:var(--acc); font-weight:600; text-decoration:none; }
+  #genFrame { flex:1; width:100%; border:0; }
+  nav button.on { color:var(--acc); font-weight:700; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+  .card h2 { font-size:15px; margin:0 0 8px; color:var(--acc); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:6px 0; }
+  .row > label { display:flex; flex-direction:column; font-size:12px; color:#444; gap:3px; flex:1 1 130px; }
+  input[type=text], input[type=number], select, textarea { font-size:15px; padding:8px; border:1px solid #b9c0cb; border-radius:8px; width:100%; background:#fff; color:var(--tx); }
+  textarea { min-height:110px; font-family:ui-monospace, Consolas, monospace; font-size:13px; }
+  button.b { font-size:14px; padding:9px 14px; border-radius:8px; border:1px solid var(--acc); background:var(--acc); color:#fff; cursor:pointer; }
+  button.b.s { background:#fff; color:var(--acc); }
+  button.b.w { background:#fff; color:var(--bad); border-color:var(--bad); }
+  button.b.sm { font-size:12px; padding:5px 9px; }
+  button:disabled { opacity:.45; }
+  .mut { color:var(--mut); font-size:12.5px; }
+  .row > label.chk { flex-direction:row; align-items:center; flex:0 1 auto; font-size:13px; gap:5px; }
+  .pill { display:inline-block; font-size:11.5px; padding:2px 8px; border-radius:10px; background:#eef1f5; color:#444; margin:1px 3px 1px 0; }
+  .pill.r { background:#fde8e8; color:#9b1c1c; } .pill.y { background:#fff2d6; color:#7a4a00; } .pill.g { background:#dff3e4; color:#0d6b2c; } .pill.b { background:#e3ecfb; color:#1c4aa0; }
+  table.t { width:100%; border-collapse:collapse; font-size:13px; }
+  table.t th, table.t td { border-bottom:1px solid #eceff3; padding:6px 5px; text-align:left; vertical-align:top; }
+  table.t th { font-size:11.5px; color:var(--mut); font-weight:600; position:sticky; top:0; background:#fff; }
+  table.t tr.click { cursor:pointer; }
+  table.t tr.click:active { background:#eef3fb; }
+  .grade { font-weight:700; font-size:15px; }
+  .grade.lo { color:var(--bad); } .grade.hi { color:var(--ok); }
+  .empty { text-align:center; color:var(--mut); padding:30px 10px; }
+  /* escáner */
+  #scanWrap { position:relative; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:3/4; max-height:70vh; margin:0 auto; }
+  #scanWrap video, #scanWrap canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  #scanMsg { position:absolute; left:8px; right:8px; top:8px; background:rgba(0,0,0,.55); color:#fff; padding:8px 10px; border-radius:8px; font-size:14px; text-align:center; }
+  #lastCard { margin-top:10px; }
+  .res { display:flex; gap:10px; align-items:center; }
+  .res .big { font-size:30px; font-weight:800; min-width:64px; text-align:center; }
+  /* revisión */
+  .modal { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.45); display:flex; align-items:stretch; justify-content:center; }
+  .modal .box { background:#fff; width:100%; max-width:900px; overflow:auto; padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 20px); }
+  .rvTop { display:flex; gap:8px; align-items:center; position:sticky; top:-10px; background:#fff; z-index:2; padding:6px 0; border-bottom:1px solid var(--bd); }
+  .rvTop .tt { flex:1; font-weight:700; }
+  #rvCanvas { width:100%; max-width:640px; display:block; margin:8px auto; border:1px solid var(--bd); border-radius:6px; touch-action:manipulation; }
+  .legend span { font-size:12px; margin-right:10px; }
+  .legend i { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:3px; vertical-align:-1px; }
+  .qgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:6px; }
+  .qc { border:1px solid var(--bd); border-radius:8px; padding:5px 6px; font-size:12.5px; }
+  .qc.bad { border-color:#f1b3b3; background:#fff6f6; } .qc.ok { border-color:#b9e3c6; background:#f5fbf7; } .qc.flag { border-color:#f3c77a; background:#fffaf0; }
+  .qc .n { font-weight:700; margin-right:4px; }
+  .qc button { font-size:12px; width:26px; height:26px; border-radius:50%; border:1px solid #aaa; background:#fff; margin:2px 1px; padding:0; }
+  .qc button.m { background:#222; color:#fff; border-color:#222; }
+  .qc button.k { box-shadow:0 0 0 2px var(--exp) inset; }
+  .qc button.d { border:2px dashed var(--dub); }
+  .bars { display:flex; align-items:flex-end; gap:3px; height:90px; margin-top:6px; }
+  .bars div { flex:1; background:var(--acc); border-radius:3px 3px 0 0; position:relative; min-height:1px; }
+  .bars div span { position:absolute; bottom:-16px; left:0; right:0; text-align:center; font-size:10px; color:var(--mut); }
+  .item { border-top:1px solid #eceff3; padding:10px 0; }
+  .itq { font-weight:600; font-size:14px; }
+  .dist { display:flex; align-items:center; gap:6px; font-size:12.5px; margin:2px 0; }
+  .dist .lb { flex:0 0 42%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dist .br { flex:1; height:10px; background:#f3f4f6; border-radius:5px; overflow:hidden; }
+  .dist .br i { display:block; height:100%; }
+  .dist .pc { flex:0 0 40px; text-align:right; }
+  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:84px; background:#222; color:#fff; padding:9px 14px; border-radius:20px; font-size:13.5px; z-index:30; max-width:92%; text-align:center; }
+  details summary { cursor:pointer; color:var(--acc); font-size:13.5px; margin:6px 0; }
+  .hidden { display:none !important; }
+  label.chk { display:flex; align-items:center; gap:6px; font-size:13px; margin:4px 0; }
+  .seg { display:flex; gap:4px; margin:6px 0 10px; background:#e9edf3; padding:3px; border-radius:10px; }
+  .seg button { flex:1; border:0; background:none; padding:8px 4px; border-radius:8px; font-size:13px; color:#344; }
+  .seg button.on { background:#fff; color:var(--acc); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.12); }
+  .tscroll { overflow:auto; max-height:70vh; }
+  table.gb th, table.gb td { white-space:nowrap; padding:4px; }
+  table.gb th.ch { cursor:pointer; color:var(--acc); white-space:normal; min-width:72px; }
+  table.gb .stk { position:sticky; left:0; background:#fff; z-index:1; } table.gb .stk2 { position:sticky; left:38px; background:#fff; z-index:1; max-width:150px; overflow:hidden; text-overflow:ellipsis; }
+  table.gb th.stk, table.gb th.stk2 { z-index:2; }
+  input.cell { width:58px; padding:5px; font-size:14px; text-align:right; border:1px solid #d5dae2; border-radius:6px; }
+  input.cell.lo { color:var(--bad); } input.cell.hi { color:var(--ok); } input.cell.ov { background:#fff6db; }
+  code { background:#eef1f5; padding:1px 5px; border-radius:4px; font-size:13px; }
+  details.keyed { margin-top:6px; font-size:13px; } details.keyed summary { cursor:pointer; color:var(--acc); }
+  header h1 .by { font-size:11px; font-weight:400; opacity:.75; margin-left:4px; }
+  .credit { text-align:center; font-size:12px; color:var(--mut); margin:18px 0 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="hdrTitle">Calificador <small class="by">por JMV</small></h1>
+  <select id="examSel" title="Examen activo"></select>
+</header>
+<main id="view"></main>
+<div id="genWrap" style="display:none;">
+  <div class="genBar"><span>✏️ Generador de quices y parciales</span><a href="gen.html" target="_blank" rel="noopener">Abrir en pantalla completa ↗</a></div>
+  <iframe id="genFrame" title="Generador"></iframe>
+</div>
+<nav id="nav">
+  <button data-v="gen"><span class="i">✏️</span>Generar</button>
+  <button data-v="scan"><span class="i">📷</span>Escanear</button>
+  <button data-v="results"><span class="i">📋</span>Resultados</button>
+  <button data-v="stats"><span class="i">📊</span>Estadística</button>
+  <button data-v="exams"><span class="i">🗂️</span>Exámenes</button>
+  <button data-v="courses"><span class="i">👥</span>Cursos</button>
+</nav>
+<div id="modal" class="modal hidden"><div class="box" id="modalBox"></div></div>
+<input type="file" id="fPkg" accept=".json,.zip,application/json,application/zip" multiple class="hidden">
+<input type="file" id="fImgs" accept="image/*" multiple class="hidden">
+<input type="file" id="fRoster" accept=".csv,.txt,.tsv" class="hidden">
+<input type="file" id="fCourse" accept=".json,application/json" multiple class="hidden">
+<input type="file" id="fGrades" accept=".csv,.txt,.tsv" class="hidden">
+
+<script>
+/* =====================================================================
+   OMR JMV — motor de lectura de la hoja propia (spec v1)
+   Puerto a JavaScript del prototipo calibrado con fotos reales.
+   Entrada: ImageData (foto o cuadro de video) + planos de los exámenes cargados.
+   ===================================================================== */
+const OMR = (() => {
+  const CODE_BITS = 31;
+  const LET = 'ABCDEFGHIJ';
+
+  /* ---------- código de la franja ---------- */
+  function crc5(bits) { let r = 0; for (const b of bits) { const top = ((r >> 4) & 1) ^ b; r = (r << 1) & 31; if (top) r ^= 0x05; } return [0, 1, 2, 3, 4].map(i => (r >> (4 - i)) & 1); }
+  function decode(bits) {
+    if (!bits || bits.length !== 31 || bits[0] !== 1 || bits[1] !== 0 || bits[2] !== 1 || bits[30] !== 1) return null;
+    const data = bits.slice(3, 25), crc = crc5(data);
+    for (let i = 0; i < 5; i++) if (crc[i] !== bits[25 + i]) return null;
+    const n = a => a.reduce((x, b) => x * 2 + b, 0);
+    return { examId: n(data.slice(0, 12)), formIdx: n(data.slice(12)) };
+  }
+
+  /* ---------- imagen: gris (canal mínimo) + iluminación aplanada ---------- */
+  function grayMin(id) {
+    const { data, width: w, height: h } = id, g = new Uint8Array(w * h);
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) { const r = data[j], gg = data[j + 1], b = data[j + 2]; g[i] = r < gg ? (r < b ? r : b) : (gg < b ? gg : b); }
+    return { g, w, h };
+  }
+  function slideMax(src, w, h, k, isMax) { // filtro max/min separable (ventana k, ingenuo con deque)
+    const half = k >> 1, tmp = new Uint8Array(w * h), out = new Uint8Array(w * h);
+    const pass = (inp, outp, len, stride, count, step) => {
+      const q = new Int32Array(len);
+      for (let c = 0; c < count; c++) {
+        const base = c * step; let hd = 0, tl = 0;
+        for (let i = 0; i < len + half; i++) {
+          if (i < len) {
+            const v = inp[base + i * stride];
+            while (tl > hd && (isMax ? inp[base + q[tl - 1] * stride] <= v : inp[base + q[tl - 1] * stride] >= v)) tl--;
+            q[tl++] = i;
+          }
+          const o = i - half;
+          if (o >= 0) { while (q[hd] < o - half) hd++; outp[base + o * stride] = inp[base + q[hd] * stride]; }
+        }
+      }
+    };
+    pass(src, tmp, w, 1, h, w);
+    pass(tmp, out, h, w, w, 1);
+    return out;
+  }
+  function boxBlur(src, w, h, r) {
+    const out = new Float32Array(w * h), tmp = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) { let s = 0; for (let x = -r; x <= r; x++) s += src[y * w + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) { tmp[y * w + x] = s / (2 * r + 1); s += src[y * w + Math.min(w - 1, x + r + 1)] - src[y * w + Math.max(0, x - r)]; } }
+    for (let x = 0; x < w; x++) { let s = 0; for (let y = -r; y <= r; y++) s += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (let y = 0; y < h; y++) { out[y * w + x] = s / (2 * r + 1); s += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x]; } }
+    return out;
+  }
+  function normalize({ g, w, h }) {
+    const f = 4, sw = Math.max(1, Math.floor(w / f)), sh = Math.max(1, Math.floor(h / f));
+    const small = new Uint8Array(sw * sh);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+      let s = 0; for (let dy = 0; dy < f; dy++) for (let dx = 0; dx < f; dx++) s += g[(y * f + dy) * w + x * f + dx];
+      small[y * sw + x] = s / (f * f);
+    }
+    const k = (Math.max(15, Math.floor(Math.max(w, h) / 12)) >> 2) | 1;
+    const bg = boxBlur(slideMax(slideMax(small, sw, sh, k, true), sw, sh, k, false), sw, sh, 3);
+    const n = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const fy = Math.min(sh - 1.001, Math.max(0, (y + 0.5) / f - 0.5)), y0 = Math.floor(fy), ty = fy - y0;
+      for (let x = 0; x < w; x++) {
+        const fx = Math.min(sw - 1.001, Math.max(0, (x + 0.5) / f - 0.5)), x0 = Math.floor(fx), tx = fx - x0;
+        const i0 = y0 * sw + x0, b = (bg[i0] * (1 - tx) + bg[i0 + 1] * tx) * (1 - ty) + (bg[i0 + sw] * (1 - tx) + bg[i0 + sw + 1] * tx) * ty;
+        const v = g[y * w + x] / Math.max(b, 1) * 255; n[y * w + x] = v > 255 ? 255 : v;
+      }
+    }
+    return { g: n, w, h };
+  }
+
+  /* ---------- marcas de esquina ---------- */
+  function components(bin, w, h) {
+    const lab = new Int32Array(w * h), stack = new Int32Array(w * h), comps = [];
+    for (let i = 0; i < w * h; i++) {
+      if (!bin[i] || lab[i]) continue;
+      const id = comps.length + 1; let sp = 0; stack[sp++] = i; lab[i] = id;
+      let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+      while (sp) {
+        const p = stack[--sp], x = p % w, y = (p - x) / w;
+        n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x > 0 && bin[p - 1] && !lab[p - 1]) { lab[p - 1] = id; stack[sp++] = p - 1; }
+        if (x < w - 1 && bin[p + 1] && !lab[p + 1]) { lab[p + 1] = id; stack[sp++] = p + 1; }
+        if (y > 0 && bin[p - w] && !lab[p - w]) { lab[p - w] = id; stack[sp++] = p - w; }
+        if (y < h - 1 && bin[p + w] && !lab[p + w]) { lab[p + w] = id; stack[sp++] = p + w; }
+      }
+      comps.push({ id, n, sx, sy, sxx, syy, sxy, x0, x1, y0, y1 });
+    }
+    return { lab, comps };
+  }
+  function findCandidates(N) {
+    const { g, w, h } = N;
+    let bin = new Uint8Array(w * h);
+    for (let i = 0; i < bin.length; i++) bin[i] = g[i] < 140 ? 255 : 0;
+    const kk = Math.max(3, Math.floor(w * 0.006)) | 1;
+    bin = slideMax(bin, w, h, kk, true); bin = slideMax(bin, w, h, kk, false);   // cierre: sella grietas finas
+    const { lab, comps } = components(bin, w, h);
+    const amin = (w * 0.012) ** 2, amax = (w * 0.15) ** 2, sq = [];
+    for (const c of comps) {
+      if (c.n < amin || c.n > amax) continue;
+      const cx = c.sx / c.n, cy = c.sy / c.n;
+      const abw = c.x1 - c.x0 + 1, abh = c.y1 - c.y0 + 1;
+      if (Math.max(abw, abh) / Math.min(abw, abh) > 2 || c.n / (abw * abh) < 0.45) continue;
+      // borde del componente (píxeles con algún vecino fuera)
+      const edge = [];
+      for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) {
+        const i = y * w + x; if (lab[i] !== c.id) continue;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || lab[i - 1] !== c.id || lab[i + 1] !== c.id || lab[i - w] !== c.id || lab[i + w] !== c.id) edge.push(x - cx, y - cy);
+      }
+      // rectángulo de área mínima (ángulos 0..90° cada 3°)
+      let bw = 0, bh = 0, bestA = 1e18;
+      for (let ang = 0; ang < 90; ang += 3) {
+        const co = Math.cos(ang * Math.PI / 180), si = Math.sin(ang * Math.PI / 180);
+        let umin = 1e9, umax = -1e9, vmin = 1e9, vmax = -1e9;
+        for (let k = 0; k < edge.length; k += 2) { const ex = edge[k], ey = edge[k + 1], u = ex * co + ey * si, v = -ex * si + ey * co;
+          if (u < umin) umin = u; if (u > umax) umax = u; if (v < vmin) vmin = v; if (v > vmax) vmax = v; }
+        const A = (umax - umin + 1) * (vmax - vmin + 1);
+        if (A < bestA) { bestA = A; bw = umax - umin + 1; bh = vmax - vmin + 1; }
+      }
+      if (Math.max(bw, bh) / Math.min(bw, bh) > 1.4) continue;
+      const sol = c.n / (bw * bh);
+      if (sol < 0.75) continue;
+      // anillo alrededor: papel claro
+      const e = Math.floor(0.5 * Math.max(c.x1 - c.x0, c.y1 - c.y0)), hist = new Uint32Array(256); let tot = 0;
+      for (let y = Math.max(0, c.y0 - e); y <= Math.min(h - 1, c.y1 + e); y += 2) for (let x = Math.max(0, c.x0 - e); x <= Math.min(w - 1, c.x1 + e); x += 2) { hist[g[y * w + x]]++; tot++; }
+      let acc = 0, p60 = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= tot * 0.6) { p60 = v; break; } }
+      if (p60 < 225) continue;
+      sq.push({ score: c.n * sol, x: cx, y: cy, n: c.n });
+    }
+    sq.sort((a, b) => b.score - a.score);
+    return sq.slice(0, 14);
+  }
+  function hullArea4(p) { // área del casco convexo si los 4 son vértices (si no, 0)
+    const c = [(p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4];
+    const s = p.slice().sort((a, b) => Math.atan2(a[1] - c[1], a[0] - c[0]) - Math.atan2(b[1] - c[1], b[0] - c[0]));
+    let area = 0, sign = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = s[i], b = s[(i + 1) % 4], d = s[(i + 2) % 4];
+      const cr = (b[0] - a[0]) * (d[1] - b[1]) - (b[1] - a[1]) * (d[0] - b[0]);
+      if (sign === 0) sign = Math.sign(cr); else if (Math.sign(cr) !== sign) return { area: 0, s };
+      area += a[0] * b[1] - b[0] * a[1];
+    }
+    return { area: Math.abs(area) / 2, s };
+  }
+  function candidateQuads(N) {
+    const sq = findCandidates(N), quads = [];
+    for (let a = 0; a < sq.length; a++) for (let b = a + 1; b < sq.length; b++) for (let c = b + 1; c < sq.length; c++) for (let d = c + 1; d < sq.length; d++) {
+      const four = [sq[a], sq[b], sq[c], sq[d]], ns = four.map(q => q.n);
+      if (Math.min(...ns) / Math.max(...ns) < 0.15) continue;
+      const { area, s } = hullArea4(four.map(q => [q.x, q.y]));
+      if (area > 0) quads.push({ area, pts: s });
+    }
+    quads.sort((x, y) => y.area - x.area);
+    return quads.slice(0, 40).map(q => q.pts);
+  }
+
+  /* ---------- homografía ---------- */
+  function solve(A, b) { // Gauss con pivoteo
+    const n = b.length; A = A.map((r, i) => [...r, b[i]]);
+    for (let i = 0; i < n; i++) {
+      let mx = i; for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[mx][i])) mx = k;
+      [A[i], A[mx]] = [A[mx], A[i]];
+      if (Math.abs(A[i][i]) < 1e-12) return null;
+      for (let k = i + 1; k < n; k++) { const f = A[k][i] / A[i][i]; for (let j = i; j <= n; j++) A[k][j] -= f * A[i][j]; }
+    }
+    const x = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) { let s = A[i][n]; for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j]; x[i] = s / A[i][i]; }
+    return x;
+  }
+  function homography(src, dst) { // src[i] -> dst[i]
+    const A = [], b = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = src[i], [u, v] = dst[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+    }
+    const h = solve(A, b); if (!h) return null;
+    return [...h, 1];
+  }
+  const apply = (H, x, y) => { const d = H[6] * x + H[7] * y + H[8]; return [(H[0] * x + H[1] * y + H[2]) / d, (H[3] * x + H[4] * y + H[5]) / d]; };
+  function bil(N, x, y) {
+    const { g, w, h } = N;
+    if (x < 0 || y < 0 || x >= w - 1 || y >= h - 1) return 255;
+    const x0 = x | 0, y0 = y | 0, tx = x - x0, ty = y - y0, i = y0 * w + x0;
+    return (g[i] * (1 - tx) + g[i + 1] * tx) * (1 - ty) + (g[i + w] * (1 - tx) + g[i + w + 1] * tx) * ty;
+  }
+
+  /* ---------- franja de código ---------- */
+  function readCode(N, quad, valid) { // quad = [TL,TR,BR,BL] candidatos (imagen)
+    const m = 40, Wr = 600, Hr = 900;
+    const H = homography([[m, m], [m + Wr, m], [m + Wr, m + Hr], [m, m + Hr]], quad); if (!H) return null;
+    const v = new Float32Array(Hr), band = new Float32Array(21);
+    for (let y = 0; y < Hr; y++) {
+      for (let k = 0; k < 21; k++) { const [ix, iy] = apply(H, m - 10 + k, m + y); band[k] = bil(N, ix, iy); }
+      band.sort(); v[y] = band[5];
+    }
+    const sm = new Float32Array(Hr); for (let y = 0; y < Hr; y++) sm[y] = (v[Math.max(0, y - 1)] + v[y] + v[Math.min(Hr - 1, y + 1)]) / 3;
+    const sorted = Float32Array.from(sm).sort();
+    const black = (sm[0] + sm[1] + sm[2] + sm[3]) / 4, white = sorted[Math.floor(Hr * 0.9)], thr = (white + black) / 2;
+    const dark = Array.from(sm, x => x < thr);
+    let i = 0; while (i < Hr && dark[i]) i++;
+    let j = Hr - 1; while (j > 0 && dark[j]) j--;
+    if (j - i < Hr * 0.5) return null;
+    const seg = dark.slice(i, j + 1), centers = [];
+    for (let k = 0; k < seg.length; k++) if (seg[k]) { const a = k; while (k + 1 < seg.length && seg[k + 1]) k++; centers.push((a + k) / 2); }
+    if (centers.length < 3) return null;
+    const c0 = centers[0], c30 = centers[centers.length - 1];
+    if (c30 - c0 < 60) return null;
+    const t = centers.map(c => (c - c0) / (c30 - c0));
+    let first = null;
+    const As = [0]; for (let k = 1; k <= 12; k++) As.push(k * 0.01, -k * 0.01);   // de menor a mayor curvatura
+    for (const a of As) {           // el papel se curva: el CRC (y un examen conocido) deciden
+      for (const b of [0, -0.06, 0.06]) {
+        const bits = new Array(CODE_BITS).fill(0); let ok = true;
+        for (const tt0 of t) {
+          const tt = tt0 + a * tt0 * (1 - tt0) + b * tt0 * (1 - tt0) * (2 * tt0 - 1), q = Math.round(tt * 30);
+          if (Math.abs(tt * 30 - q) > 0.35) { ok = false; break; }
+          if (q >= 0 && q < CODE_BITS) bits[q] = 1;
+        }
+        if (!ok) continue;
+        const dd = decode(bits);
+        if (dd && (!valid || valid(dd))) return bits;
+        if (!first) first = bits;
+      }
+    }
+    return first;
+  }
+
+  /* ---------- rectificado y lectura de burbujas ---------- */
+  function rectify(N, H, W, Hh, S) { // H: mm -> imagen
+    const rw = Math.round(W * S), rh = Math.round(Hh * S), out = new Uint8Array(rw * rh);
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) { const [ix, iy] = apply(H, (x + 0.5) / S, (y + 0.5) / S); out[y * rw + x] = bil(N, ix, iy); }
+    return { g: out, w: rw, h: rh };
+  }
+  function lstsq6(rows, ys) { // mínimos cuadrados 6 parámetros
+    const A = Array.from({ length: 6 }, () => new Array(6).fill(0)), b = new Array(6).fill(0);
+    rows.forEach((r, k) => { for (let i = 0; i < 6; i++) { b[i] += r[i] * ys[k]; for (let j = 0; j < 6; j++) A[i][j] += r[i] * r[j]; } });
+    for (let i = 0; i < 6; i++) A[i][i] += 1e-6;
+    return solve(A, b) || new Array(6).fill(0);
+  }
+  const median = a => { const s = Float64Array.from(a).sort(); return s.length ? s[s.length >> 1] : 0; };
+  const pct = (a, p) => { const s = Float64Array.from(a).sort(); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0; };
+
+  function readWith(N, quad, plans, S) {
+    for (let r = 0; r < 4; r++) {
+      const cyc = [0, 1, 2, 3].map(k => quad[(k + r) % 4]);
+      for (const order of [cyc, [cyc[1], cyc[0], cyc[3], cyc[2]]]) {
+        const bits = readCode(N, order, dd => !!plans[dd.examId]), d = decode(bits);
+        if (!d) continue;
+        const pl = plans[d.examId];
+        if (!pl) continue;
+        // mm -> imagen con las 4 marcas (TL, TR, BL, BR del plano)
+        const H = homography([pl.marks[0], pl.marks[1], pl.marks[2], pl.marks[3]], [order[0], order[1], order[3], order[2]]);
+        if (!H) continue;
+        const R = rectify(N, H, pl.W, pl.H, S);
+        const res = measure(R, pl, S);
+        return { examId: d.examId, formIdx: d.formIdx, plan: pl, H, order, rect: R, S, ...res };
+      }
+    }
+    return { error: 'no-code' };
+  }
+
+  function measure(R, pl, S) {
+    const { g, w, h } = R, rad = pl.r * S;
+    const at = (x, y) => { x = x | 0; y = y | 0; return (x < 0 || y < 0 || x >= w || y >= h) ? 255 : g[y * w + x]; };
+    // puntos de muestreo del anillo impreso y del papel alrededor
+    const ringPts = [], outPts = [];
+    for (let k = 0; k < 40; k++) { const a = k / 40 * 2 * Math.PI; ringPts.push([Math.cos(a) * rad * 0.97, Math.sin(a) * rad * 0.97]); outPts.push([Math.cos(a) * rad * 1.48, Math.sin(a) * rad * 1.48]); }
+    const ringScore = (cx, cy) => { let s = 0; for (let k = 0; k < 40; k++) s += at(cx + outPts[k][0], cy + outPts[k][1]) - at(cx + ringPts[k][0], cy + ringPts[k][1]); return s; };
+    const all = [...pl.q.flat(), ...pl.id.flat()];
+    const win = Math.round(pl.d * 0.45 * S), obs = [];
+    for (const [x, y] of all) {
+      const cx = x * S, cy = y * S; let best = -1e9, bx = 0, by = 0;
+      for (let dy = -win; dy <= win; dy += 2) for (let dx = -win; dx <= win; dx += 2) { const s = ringScore(cx + dx, cy + dy); if (s > best) { best = s; bx = dx; by = dy; } }
+      for (let dy = by - 1; dy <= by + 1; dy++) for (let dx = bx - 1; dx <= bx + 1; dx++) { const s = ringScore(cx + dx, cy + dy); if (s > best) { best = s; bx = dx; by = dy; } }
+      obs.push([x, y, bx / S, by / S]);
+    }
+    const design = (x, y) => [1, x, y, x * y, x * x, y * y];
+    let keep = obs.map(() => true), cX = new Array(6).fill(0), cY = new Array(6).fill(0);
+    for (let it = 0; it < 3; it++) {
+      const rows = [], ox = [], oy = [];
+      obs.forEach((o, i) => { if (keep[i]) { rows.push(design(o[0], o[1])); ox.push(o[2]); oy.push(o[3]); } });
+      cX = lstsq6(rows, ox); cY = lstsq6(rows, oy);
+      const res = obs.map(o => { const d = design(o[0], o[1]); return Math.hypot(d.reduce((s, v, i) => s + v * cX[i], 0) - o[2], d.reduce((s, v, i) => s + v * cY[i], 0) - o[3]); });
+      const lim = Math.max(0.35, pct(res, 0.7) * 2); keep = res.map(v => v < lim);
+    }
+    const shift = median(obs.map(o => Math.hypot(o[2], o[3])));
+    const corr = (x, y) => { const d = design(x, y); return [x + d.reduce((s, v, i) => s + v * cX[i], 0), y + d.reduce((s, v, i) => s + v * cY[i], 0)]; };
+    // negro de referencia = interior de las marcas
+    const F = pl.F, blacks = [];
+    for (const [mx, my] of pl.marks) for (let yy = (my - F * 0.3) * S; yy < (my + F * 0.3) * S; yy += 2) for (let xx = (mx - F * 0.3) * S; xx < (mx + F * 0.3) * S; xx += 2) blacks.push(at(xx, yy));
+    const black = median(blacks);
+    const feat = (x0, y0) => {
+      const [x, y] = corr(x0, y0), cx = x * S, cy = y * S, ins = [], pap = [];
+      const r1 = rad * 0.62, r2 = rad * 1.25, r3 = rad * 1.9;
+      for (let dy = -r3; dy <= r3; dy += 1) for (let dx = -r3; dx <= r3; dx += 1) {
+        const dd = Math.hypot(dx, dy);
+        if (dd <= r1) ins.push(at(cx + dx, cy + dy)); else if (dd >= r2 && dd <= r3 && ((dx + dy) & 1) === 0) pap.push(at(cx + dx, cy + dy));
+      }
+      const paper = pct(pap, 0.75), rng = Math.max(paper - black, 30);
+      let s = 0, cnt = 0; for (const v of ins) { s += v; if ((paper - v) / rng > 0.5) cnt++; }
+      return { m: Math.max(0, (paper - s / ins.length) / rng), f: cnt / ins.length, x, y };
+    };
+    const q = pl.q.map(row => row.map(([x, y]) => feat(x, y)));
+    const id = pl.id.map(col => col.map(([x, y]) => feat(x, y)));
+    return { q, id, shift, black };
+  }
+
+  /* ---------- clasificación (calibrada con fotos reales) ---------- */
+  function classify(res, K) {
+    const rowmax = res.q.map(row => Math.max(...row.map(b => b.m)));
+    const ans = rowmax.filter(v => v > 0.25);
+    const ref = ans.length ? median(ans) : 0.6;
+    const tm = Math.min(0.5, Math.max(0.3, 0.62 * ref)), td = Math.max(0.2, 0.55 * tm);
+    const items = res.q.map(row => {
+      const marked = [], doubt = [];
+      row.slice(0, K).forEach((b, j) => { if (b.m >= tm && b.f >= 0.45) marked.push(LET[j]); else if (b.m >= td) doubt.push(LET[j]); });
+      return { marked, doubt };
+    });
+    let sid = '', idFlag = null;
+    res.id.forEach(col => {
+      const ms = col.map(b => b.m), k = ms.indexOf(Math.max(...ms)), srt = ms.slice().sort((a, b) => b - a);
+      if (ms[k] >= td * 1.5 && srt[1] < td) sid += k; else if (ms[k] < td) { sid += '·'; idFlag = idFlag || 'blank'; } else { sid += '?'; idFlag = 'unclear'; }
+    });
+    return { items, studentId: sid, idFlag, tm, td };
+  }
+
+  /* ---------- API ---------- */
+  function read(imageData, plans, opts = {}) {
+    const S = opts.S || 8;
+    const N = normalize(grayMin(imageData));
+    const quads = candidateQuads(N);
+    let best = null, tried = 0, unknown = null;
+    for (const q of quads) {
+      const r = readWith(N, q, plans, S);
+      if (r.error === 'exam-unknown') { unknown = r; continue; }
+      if (r.error) continue;
+      tried++;
+      if (!best || r.shift < best.shift) best = r;
+      if (r.shift < 0.25 * r.plan.d || tried >= 4) break;
+    }
+    if (!best) return unknown ? { error: 'exam-unknown', examId: unknown.examId, formIdx: unknown.formIdx } : { error: quads.length ? 'no-code' : 'no-marks', quads: quads.length };
+    if (best.shift > 0.35 * best.plan.d) return { error: 'grid-mismatch' };
+    const cls = classify(best, best.plan.K || 5);
+    return { ...best, ...cls, N };
+  }
+  /* detección rápida para la vista en vivo (solo marcas + código) */
+  function quick(imageData, plans) {
+    const N = normalize(grayMin(imageData));
+    const quads = candidateQuads(N);
+    for (const q of quads.slice(0, 12)) {
+      for (let r = 0; r < 4; r++) {
+        const cyc = [0, 1, 2, 3].map(k => q[(k + r) % 4]);
+        for (const order of [cyc, [cyc[1], cyc[0], cyc[3], cyc[2]]]) {
+          const d = decode(readCode(N, order, dd => !!plans[dd.examId]));
+          if (d) return { ...d, order, known: !!plans[d.examId] };
+        }
+      }
+    }
+    return null;
+  }
+  /* imagen rectificada a color para guardar y revisar */
+  function rectifyColor(imageData, H, W, Hh, S) {
+    const rw = Math.round(W * S), rh = Math.round(Hh * S), out = new ImageData(rw, rh), { data, width: iw, height: ih } = imageData;
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+      const [ix, iy] = apply(H, (x + 0.5) / S, (y + 0.5) / S), o = (y * rw + x) * 4;
+      const xi = Math.round(ix), yi = Math.round(iy);
+      if (xi < 0 || yi < 0 || xi >= iw || yi >= ih) { out.data[o] = out.data[o + 1] = out.data[o + 2] = 255; out.data[o + 3] = 255; continue; }
+      const p = (yi * iw + xi) * 4; out.data[o] = data[p]; out.data[o + 1] = data[p + 1]; out.data[o + 2] = data[p + 2]; out.data[o + 3] = 255;
+    }
+    return out;
+  }
+  return { read, quick, rectifyColor, decode, crc5 };
+})();
+if (typeof module !== 'undefined') module.exports = OMR;
+
+</script>
+<script>
+/* =====================================================================
+   CALIFICADOR (desarrollado por JMV) — escaneo, revisión, notas y estadística (sin servidor)
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LET = 'ABCDEFGHIJ';
+const fmt = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
+function toast(msg, ms = 2600) { document.querySelectorAll('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ---------------- almacenamiento (IndexedDB) ---------------- */
+const DB = (() => {
+  let db;
+  const open = () => new Promise((res, rej) => {
+    const r = indexedDB.open('calificador-jmv', 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      d.createObjectStore('exams', { keyPath: 'examId' });
+      d.createObjectStore('courses', { keyPath: 'id' });
+      const s = d.createObjectStore('scans', { keyPath: 'id' }); s.createIndex('exam', 'examId');
+      d.createObjectStore('blobs');
+    };
+    r.onsuccess = () => { db = r.result; res(); }; r.onerror = () => rej(r.error);
+  });
+  const tx = (store, mode, fn) => new Promise((res, rej) => { const t = db.transaction(store, mode), s = t.objectStore(store); const r = fn(s); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); });
+  return {
+    open,
+    all: store => tx(store, 'readonly', s => s.getAll()),
+    get: (store, k) => tx(store, 'readonly', s => s.get(k)),
+    put: (store, v, k) => tx(store, 'readwrite', s => k === undefined ? s.put(v) : s.put(v, k)),
+    del: (store, k) => tx(store, 'readwrite', s => s.delete(k)),
+    byExam: examId => tx('scans', 'readonly', s => s.index('exam').getAll(examId)),
+  };
+})();
+
+/* ---------------- estado ---------------- */
+const st = { exams: [], courses: [], scans: [], examId: null, view: 'scan' };
+const settings = Object.assign({ sound: true, autoCapture: true, pauseOnAlert: false }, JSON.parse(localStorage.getItem('cal_settings') || '{}'));
+const saveSettings = () => localStorage.setItem('cal_settings', JSON.stringify(settings));
+const exam = () => st.exams.find(e => e.examId === st.examId);
+const course = e => st.courses.find(c => c.id === (e || exam() || {}).courseId);
+const plansMap = () => Object.fromEntries(st.exams.map(e => [e.examId, e.pkg.sheet.plan]));
+
+const DEFAULT_CFG = {
+  max: 5, min: 0.1, decimals: 1, pass: 3, scale: 'lineal',      // lineal: 0 aciertos = mín, todos = máx
+  multi: 'any',          // any | all | partial
+  double: 'wrong',       // doble marca en pregunta de una sola correcta: wrong (incorrecta)
+  penalty: 0,            // fracción del valor de la pregunta que se descuenta por respuesta incorrecta
+  questions: {},         // por pregunta del banco: { w: peso, annul: 'excluir' | 'todos' }
+};
+
+async function loadAll() {
+  st.exams = (await DB.all('exams')).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+  st.courses = await DB.all('courses');
+  if (!st.exams.find(e => e.examId === st.examId)) st.examId = +(localStorage.getItem('cal_exam') || 0) || (st.exams[0] && st.exams[0].examId) || null;
+  if (st.examId && !st.exams.find(e => e.examId === st.examId)) st.examId = st.exams[0] ? st.exams[0].examId : null;
+  st.scans = st.examId ? await DB.byExam(st.examId) : [];
+  renderExamSel();
+}
+function renderExamSel() {
+  const s = $('#examSel');
+  s.innerHTML = st.exams.length ? st.exams.map(e => `<option value="${e.examId}">${esc((e.pkg.title || 'Examen').slice(0, 22))} ${esc(e.pkg.date || '')} (${e.examId})</option>`).join('') : '<option>— sin exámenes —</option>';
+  if (st.examId) s.value = st.examId;
+}
+$('#examSel').addEventListener('change', async e => { st.examId = +e.target.value; localStorage.setItem('cal_exam', st.examId); st.scans = await DB.byExam(st.examId); render(); });
+
+/* ---------------- calificación ---------------- */
+function studentOf(id, e = exam()) { const c = course(e); return c ? c.students.find(s => s.lista === id) : null; }
+function gradeScan(e, s) {
+  const cfg = e.config, form = e.pkg.forms.find(f => f.index === s.formIdx);
+  if (!form) return { error: 'forma desconocida' };
+  let pts = 0, tot = 0, ok = 0, bad = 0, blank = 0;
+  const per = form.items.map((it, i) => {
+    const qc = cfg.questions[it.id] || {}, w = qc.w != null ? +qc.w : 1, key = keyOf(e, it);
+    const m = (s.items[i] || { marked: [] }).marked;
+    if (qc.annul === 'excluir' || !key.length) return { st: 'annul', credit: 0, w: 0 };
+    tot += w;
+    if (qc.annul === 'todos') { pts += w; ok++; return { st: 'ok', credit: 1, w }; }
+    let credit = 0;
+    if (!m.length) { blank++; return { st: 'blank', credit: 0, w }; }
+    if (key.length === 1) credit = (m.length === 1 && m[0] === key[0]) ? 1 : 0;
+    else if (cfg.multi === 'all') credit = (m.length === key.length && m.every(l => key.includes(l))) ? 1 : 0;
+    else if (cfg.multi === 'partial') { const hit = m.filter(l => key.includes(l)).length, miss = m.length - hit; credit = Math.max(0, (hit - miss) / key.length); }
+    else credit = m.every(l => key.includes(l)) ? 1 : 0;
+    pts += credit * w;
+    if (credit === 0) { pts -= (+cfg.penalty || 0) * w; bad++; } else if (credit === 1) ok++;
+    return { st: credit === 1 ? 'ok' : credit > 0 ? 'partial' : 'bad', credit, w };
+  });
+  const frac = tot ? Math.max(0, pts) / tot : 0;
+  let g = cfg.scale === 'proporcional' ? Math.max(+cfg.min, +cfg.max * frac) : +cfg.min + (+cfg.max - +cfg.min) * frac;
+  g = Math.round(g * 10 ** cfg.decimals) / 10 ** cfg.decimals;
+  return { pts: Math.max(0, pts), tot, ok, bad, blank, grade: g, per, frac };
+}
+function alertsOf(s, e = exam(), all = st.scans) {
+  const a = [];
+  s.items.forEach((it, i) => {
+    if (it.marked.length > 1 && !it.okMulti) a.push({ t: 'double', i, txt: `P${i + 1} doble` });
+    if (it.doubt && it.doubt.length && !it.resolved) a.push({ t: 'doubt', i, txt: `P${i + 1} dudosa` });
+    if (!it.marked.length && !(it.doubt && it.doubt.length) && !it.resolved) a.push({ t: 'blank', i, txt: `P${i + 1} en blanco` });
+  });
+  if (!/^\d{3}$/.test(s.studentId)) a.push({ t: 'id', txt: s.studentId.includes('?') ? 'n.º lista dudoso' : 'sin n.º de lista' });
+  else if (course(e) && !studentOf(s.studentId, e)) a.push({ t: 'id', txt: `n.º ${s.studentId} no está en la lista` });
+  else if (all.some(o => o.id !== s.id && o.studentId === s.studentId)) a.push({ t: 'dup', txt: `n.º ${s.studentId} tiene otra hoja` });
+  return a;
+}
+const blocking = a => a.filter(x => x.t !== 'blank');
+/* Clave efectiva de un ítem impreso: si la pregunta del banco tiene clave corregida (config.questions[id].key,
+   en letras del banco), se traduce a las letras impresas de esa forma con item.map. */
+function keyOf(e, it) {
+  const qc = (e.config.questions || {})[it.id] || {};
+  if (qc.key && qc.key.length) return Object.keys(it.map || {}).filter(L => qc.key.includes(it.map[L])).sort();
+  return it.key || [];
+}
+const bankKeyOf = (e, id) => { const qc = (e.config.questions || {})[id] || {}; return qc.key && qc.key.length ? qc.key : ((e.pkg.questions[id] || {}).corrects || []); };
+
+/* ---------------- sonido ---------------- */
+let actx;
+function beep(ok) {
+  if (!settings.sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const tones = ok ? [[880, 0.09]] : [[520, 0.12], [390, 0.16]];
+    let t = actx.currentTime;
+    for (const [f, d] of tones) { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d); t += d + 0.03; }
+  } catch (e) {}
+  if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]);
+}
+
+/* ---------------- guardar un escaneo ---------------- */
+async function saveRead(r, imageData, source) {
+  const e = st.exams.find(x => x.examId === r.examId);
+  if (!e) return null;
+  const S = 8, col = OMR.rectifyColor(imageData, r.H, r.plan.W, r.plan.H, S);
+  const cv = document.createElement('canvas'); cv.width = col.width; cv.height = col.height; cv.getContext('2d').putImageData(col, 0, 0);
+  const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.82));
+  const scan = {
+    id: uid(), examId: r.examId, formIdx: r.formIdx, ts: new Date().toISOString(), source,
+    studentId: r.studentId, detectedId: r.studentId,
+    items: r.items.map(it => ({ marked: it.marked.slice(), doubt: it.doubt.slice() })),
+    raw: { q: r.q.map(row => row.map(b => [+b.m.toFixed(3), +b.f.toFixed(3)])), id: r.id.map(c => c.map(b => +b.m.toFixed(3))), tm: r.tm, td: r.td, shift: r.shift },
+    geo: { q: r.q.map(row => row.map(b => [+b.x.toFixed(2), +b.y.toFixed(2)])), id: r.id.map(c => c.map(b => [+b.x.toFixed(2), +b.y.toFixed(2)])) },
+    edits: [], reviewed: false,
+  };
+  // ¿es la misma hoja escaneada de nuevo? (mismo examen, forma, n.º y respuestas en los últimos 2 min) → reemplaza
+  const same = st.examId === r.examId ? st.scans.find(o => o.formIdx === scan.formIdx && o.studentId === scan.studentId &&
+    Date.now() - Date.parse(o.ts) < 120000 && JSON.stringify(o.items.map(i => i.marked)) === JSON.stringify(scan.items.map(i => i.marked))) : null;
+  if (same) { scan.id = same.id; scan.edits = same.edits; }
+  await DB.put('blobs', blob, scan.id);
+  await DB.put('scans', scan);
+  if (st.examId !== r.examId) { st.examId = r.examId; localStorage.setItem('cal_exam', st.examId); renderExamSel(); }
+  st.scans = await DB.byExam(st.examId);
+  return { scan, replaced: !!same };
+}
+
+/* =====================================================================
+   VISTAS
+   ===================================================================== */
+
+window.addEventListener('message', async ev => {
+  const m = ev.data || {};
+  if (m.type === 'cal-exam-added') {
+    st.examId = m.examId; try { localStorage.setItem('cal_exam', m.examId); } catch (e) {}
+    await loadAll();
+    toast(`Examen “${m.title || m.examId}” cargado. Ve a 🗂️ Exámenes para asignarle curso, o a 📷 Escanear.`);
+  }
+});
+function setView(v) { st.view = v; document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); render(); }
+document.querySelectorAll('#nav button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
+function render() {
+  if (st.view !== 'scan') stopCamera();
+  const gw = document.getElementById('genWrap'), isGen = st.view === 'gen';
+  gw.style.display = isGen ? 'flex' : 'none';
+  document.getElementById('view').style.display = isGen ? 'none' : '';
+  if (isGen) {
+    const h = document.querySelector('header'); gw.style.top = h.getBoundingClientRect().height + 'px';
+    const fr = document.getElementById('genFrame'); if (!fr.src) fr.src = 'gen.html';
+    return;
+  }
+  ({ scan: vScan, results: vResults, stats: vStats, exams: vExams, courses: vCourses }[st.view] || vScan)();
+}
+const needExam = () => st.exams.length ? '' : `<div class="card empty">No hay exámenes cargados.<br><br><button class="b" onclick="setView('exams')">Cargar un paquete de examen</button><div class="mut" style="margin-top:8px;">Créalo en la pestaña ✏️ Generar (botón “➕ Cargar en el calificador”) o abre aquí un paquete .json descargado del generador en otro dispositivo.</div></div>`;
+
+/* ---------------- ESCANEAR ---------------- */
+let cam = null, loopT = null, busy = false, stableN = 0, lastQuad = null, needClear = false, clearN = 0;
+function vScan() {
+  const v = $('#view');
+  if (!st.exams.length) { v.innerHTML = needExam(); return; }
+  v.innerHTML = `
+    <div id="scanWrap"><video id="vid" playsinline muted></video><canvas id="ov"></canvas><div id="scanMsg">Toca “Iniciar cámara”</div></div>
+    <div class="row" style="justify-content:center;margin-top:10px;">
+      <button class="b" id="camBtn">📷 Iniciar cámara</button>
+      <button class="b s" id="snapBtn" disabled>Capturar</button>
+      <button class="b s" id="imgBtn">🖼️ Importar fotos</button>
+    </div>
+    <div class="row" style="justify-content:center;">
+      <label class="chk"><input type="checkbox" id="optAuto" ${settings.autoCapture ? 'checked' : ''}> captura automática</label>
+      <label class="chk"><input type="checkbox" id="optSnd" ${settings.sound ? 'checked' : ''}> sonido</label>
+      <label class="chk"><input type="checkbox" id="optPause" ${settings.pauseOnAlert ? 'checked' : ''}> pausar si hay avisos</label>
+    </div>
+    <div id="lastCard"></div>
+    <div class="mut" style="text-align:center;margin-top:6px;">Se reconoce solo el examen y la forma de cada hoja; puedes escanear el montón en cualquier orden y de distintos exámenes cargados.</div>`;
+  $('#camBtn').onclick = () => cam ? stopCamera(true) : startCamera();
+  $('#snapBtn').onclick = () => captureFull(true);
+  $('#imgBtn').onclick = () => $('#fImgs').click();
+  $('#optAuto').onchange = e => { settings.autoCapture = e.target.checked; saveSettings(); };
+  $('#optSnd').onchange = e => { settings.sound = e.target.checked; saveSettings(); };
+  $('#optPause').onchange = e => { settings.pauseOnAlert = e.target.checked; saveSettings(); };
+  showLast();
+}
+async function startCamera() {
+  try {
+    cam = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } } });
+  } catch (e) { toast('No se pudo abrir la cámara: ' + e.message, 4000); cam = null; return; }
+  const vid = $('#vid'); vid.srcObject = cam; await vid.play();
+  $('#camBtn').textContent = '⏹ Detener'; $('#snapBtn').disabled = false;
+  msg('Encuadra la hoja completa: las 4 marcas negras deben verse');
+  needClear = false; stableN = 0; loop();
+}
+function stopCamera(rerender) {
+  if (loopT) { clearTimeout(loopT); loopT = null; }
+  if (cam) { cam.getTracks().forEach(t => t.stop()); cam = null; }
+  if (rerender && $('#camBtn')) { $('#camBtn').textContent = '📷 Iniciar cámara'; $('#snapBtn').disabled = true; msg('Cámara detenida'); }
+}
+const msg = t => { const m = $('#scanMsg'); if (m) m.textContent = t; };
+function drawQuad(quad, w, h, color) {
+  const ov = $('#ov'), vid = $('#vid'); if (!ov) return;
+  const W = ov.clientWidth, H = ov.clientHeight; ov.width = W; ov.height = H;
+  const ctx = ov.getContext('2d'); ctx.clearRect(0, 0, W, H);
+  if (!quad) return;
+  const sc = Math.min(W / w, H / h), ox = (W - w * sc) / 2, oy = (H - h * sc) / 2;   // object-fit: contain
+  ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.beginPath();
+  quad.forEach(([x, y], i) => i ? ctx.lineTo(ox + x * sc, oy + y * sc) : ctx.moveTo(ox + x * sc, oy + y * sc)); ctx.closePath(); ctx.stroke();
+}
+function frameData(maxSide) {
+  const vid = $('#vid'); if (!vid || !vid.videoWidth) return null;
+  const s = Math.min(1, maxSide / Math.max(vid.videoWidth, vid.videoHeight));
+  const w = Math.round(vid.videoWidth * s), h = Math.round(vid.videoHeight * s);
+  const c = frameData.c || (frameData.c = document.createElement('canvas')); c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(vid, 0, 0, w, h);
+  return { data: ctx.getImageData(0, 0, w, h), scale: s, w, h };
+}
+async function loop() {
+  if (!cam) return;
+  if (!busy) {
+    const f = frameData(900);
+    if (f) {
+      const q = OMR.quick(f.data, plansMap());
+      const vid = $('#vid');
+      if (q && q.known) {
+        const quad = q.order.map(([x, y]) => [x / f.scale, y / f.scale]);
+        drawQuad(quad, vid.videoWidth, vid.videoHeight, needClear ? '#999' : '#18c964');
+        if (needClear) msg('Listo ✓ — cambia a la siguiente hoja');
+        else {
+          const diag = Math.hypot(vid.videoWidth, vid.videoHeight);
+          const moved = lastQuad ? Math.max(...quad.map((p, i) => Math.hypot(p[0] - lastQuad[i][0], p[1] - lastQuad[i][1]))) / diag : 1;
+          stableN = moved < 0.02 ? stableN + 1 : 0; lastQuad = quad;
+          msg(stableN ? 'Quieto… leyendo' : 'Hoja detectada, mantén quieto');
+          if (settings.autoCapture && stableN >= 2) await captureFull(false);
+        }
+        clearN = 0;
+      } else {
+        drawQuad(null, 1, 1);
+        if (q && !q.known) msg(`Hoja del examen n.º ${q.examId}, que no está cargado`);
+        else if (!needClear) msg('Buscando hoja… (las 4 marcas negras deben verse)');
+        if (needClear && ++clearN >= 2) { needClear = false; stableN = 0; }
+      }
+    }
+  }
+  loopT = setTimeout(loop, 160);
+}
+async function captureFull(manual) {
+  if (busy) return; busy = true; msg('Leyendo…');
+  try {
+    const f = frameData(3000); if (!f) return;
+    const r = OMR.read(f.data, plansMap());
+    if (r.error) { if (manual) { beep(false); toast(errText(r)); } stableN = 0; return; }
+    const sv = await saveRead(r, f.data, 'cámara');
+    needClear = true; stableN = 0; lastQuad = null;
+    afterSave(sv);
+  } finally { busy = false; }
+}
+function errText(r) {
+  return { 'no-marks': 'No se ven las 4 marcas negras', 'no-code': 'No se pudo leer el código de la hoja (franja izquierda)', 'grid-mismatch': 'La grilla no calza: ¿hoja doblada o recortada?', 'exam-unknown': `Examen n.º ${r.examId} no cargado` }[r.error] || r.error;
+}
+function afterSave(sv) {
+  if (!sv) return;
+  const { scan, replaced } = sv, e = exam(), a = alertsOf(scan), g = gradeScan(e, scan);
+  beep(!blocking(a).length);
+  st.lastScanId = scan.id;
+  showLast(replaced);
+  if (settings.pauseOnAlert && blocking(a).length) { stopCamera(true); openReview(scan.id); }
+}
+function scanSummaryHTML(s, replaced) {
+  const e = exam(), g = gradeScan(e, s), a = alertsOf(s), stu = studentOf(s.studentId), form = e.pkg.forms.find(f => f.index === s.formIdx);
+  const cls = g.grade >= e.config.pass ? 'hi' : 'lo';
+  return `<div class="card res"><div class="big grade ${cls}">${fmt(g.grade, e.config.decimals)}</div>
+    <div style="flex:1;"><b>${s.studentId}</b> ${stu ? esc(stu.apellidos + ' ' + stu.nombres) : '<span class="mut">(sin nombre)</span>'}
+      <div class="mut">Forma ${esc(form ? form.name : '?')}${form && form.code ? ' · código ' + esc(form.code) : ''} · ${g.ok}/${g.tot} correctas${replaced ? ' · <b>reescaneo reemplazado</b>' : ''}</div>
+      <div>${a.map(x => `<span class="pill ${x.t === 'blank' ? '' : x.t === 'doubt' ? 'y' : 'r'}">${esc(x.txt)}</span>`).join('') || '<span class="pill g">sin avisos</span>'}</div></div>
+    <button class="b s sm" onclick="openReview('${s.id}')">Revisar</button></div>`;
+}
+function showLast(replaced) {
+  const box = $('#lastCard'); if (!box) return;
+  const s = st.scans.find(x => x.id === st.lastScanId);
+  box.innerHTML = s ? scanSummaryHTML(s, replaced) : '';
+}
+$('#fImgs').addEventListener('change', async ev => {
+  const files = [...ev.target.files]; ev.target.value = '';
+  if (!files.length) return;
+  let ok = 0, fail = [];
+  for (let i = 0; i < files.length; i++) {
+    msg(`Leyendo foto ${i + 1} de ${files.length}…`); toast(`Leyendo foto ${i + 1} de ${files.length}…`, 900);
+    await new Promise(r => setTimeout(r, 20));
+    try {
+      const bmp = await createImageBitmap(files[i]);
+      const s = Math.min(1, 3000 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+      const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0, c.width, c.height);
+      const data = ctx.getImageData(0, 0, c.width, c.height), r = OMR.read(data, plansMap());
+      if (r.error) { fail.push(`${files[i].name}: ${errText(r)}`); continue; }
+      const sv = await saveRead(r, data, 'foto: ' + files[i].name); ok++; st.lastScanId = sv.scan.id;
+    } catch (e) { fail.push(`${files[i].name}: ${e.message}`); }
+  }
+  render();
+  toast(`${ok} hoja(s) leídas${fail.length ? ` · ${fail.length} sin leer` : ''}`, 3500);
+  if (fail.length) setTimeout(() => alert('Fotos sin leer:\n\n' + fail.join('\n') + '\n\nVuelve a fotografiarlas con la hoja completa a la vista.'), 300);
+});
+
+/* ---------------- RESULTADOS ---------------- */
+let resFilter = 'all';
+function vResults() {
+  const v = $('#view'); if (!st.exams.length) { v.innerHTML = needExam(); return; }
+  const e = exam(), c = course(e);
+  const rows = st.scans.map(s => ({ s, g: gradeScan(e, s), a: alertsOf(s), stu: studentOf(s.studentId) }))
+    .sort((x, y) => (x.s.studentId || '').localeCompare(y.s.studentId || ''));
+  const missing = c ? c.students.filter(p => !st.scans.some(s => s.studentId === p.lista)) : [];
+  const flagged = rows.filter(r => blocking(r.a).length);
+  const shown = resFilter === 'flag' ? flagged : rows;
+  const avg = rows.length ? rows.reduce((s, r) => s + r.g.grade, 0) / rows.length : 0;
+  v.innerHTML = `
+    <div class="card"><div class="row" style="justify-content:space-between;">
+      <div><b>${rows.length}</b> hojas · promedio <b>${fmt(avg, 2)}</b> · <span class="pill r">${flagged.length} con avisos</span> ${c ? `<span class="pill">${missing.length} sin hoja</span>` : '<span class="pill y">sin curso asignado</span>'}</div>
+      <div><select id="rf" style="width:auto;"><option value="all">Todas</option><option value="flag">Solo con avisos</option><option value="miss">Sin hoja</option></select></div></div>
+      <div class="row"><button class="b sm" id="revAll" ${flagged.length ? '' : 'disabled'}>Revisar avisos uno a uno</button>
+        <button class="b s sm" id="expCsv">⬇ Notas (CSV/Excel)</button><button class="b s sm" id="expDet">⬇ Respuestas por pregunta</button><button class="b s sm" id="expZip">💾 Respaldo .zip</button></div></div>
+    <div class="card" style="padding:4px 6px;">${resFilter === 'miss' ? (missing.length ? `<table class="t"><tr><th>N.º</th><th>Estudiante</th></tr>${missing.map(p => `<tr><td>${p.lista}</td><td>${esc(p.apellidos + ' ' + p.nombres)}</td></tr>`).join('')}</table>` : '<div class="empty">Todos tienen hoja.</div>') :
+      shown.length ? `<table class="t"><tr><th>N.º</th><th>Estudiante</th><th>Forma</th><th>Nota</th><th>Avisos</th></tr>${shown.map(r => `
+        <tr class="click" onclick="openReview('${r.s.id}')"><td><b>${esc(r.s.studentId)}</b></td><td>${r.stu ? esc(r.stu.apellidos + ' ' + r.stu.nombres) : '<span class="mut">—</span>'}${r.s.reviewed ? ' <span class="pill g">revisada</span>' : ''}</td>
+        <td>${esc((e.pkg.forms.find(f => f.index === r.s.formIdx) || {}).name || '?')}</td>
+        <td class="grade ${r.g.grade >= e.config.pass ? 'hi' : 'lo'}">${fmt(r.g.grade, e.config.decimals)}</td>
+        <td>${blocking(r.a).map(x => `<span class="pill ${x.t === 'doubt' ? 'y' : 'r'}">${esc(x.txt)}</span>`).join('')}</td></tr>`).join('')}</table>` : '<div class="empty">Aún no hay hojas escaneadas para este examen.</div>'}</div>`;
+  $('#rf').value = resFilter; $('#rf').onchange = ev => { resFilter = ev.target.value; vResults(); };
+  $('#revAll').onclick = () => openReview(flagged[0].s.id, flagged.map(r => r.s.id));
+  $('#expCsv').onclick = exportGrades; $('#expDet').onclick = exportDetail; $('#expZip').onclick = exportZip;
+}
+
+/* ---------------- REVISIÓN ---------------- */
+let rv = null;
+async function openReview(id, queue) {
+  const s = st.scans.find(x => x.id === id); if (!s) return;
+  const blob = await DB.get('blobs', id);
+  const img = new Image(); if (blob) img.src = URL.createObjectURL(blob);
+  rv = { s, img, queue: queue || (rv && rv.queue) || null };
+  if (blob) await img.decode().catch(() => {});
+  $('#modal').classList.remove('hidden');
+  drawReview();
+}
+function closeReview() { $('#modal').classList.add('hidden'); if (rv && rv.img.src) URL.revokeObjectURL(rv.img.src); rv = null; render(); }
+function logEdit(s, what, from, to) { s.edits.push({ ts: new Date().toISOString(), what, from, to }); }
+async function saveScan(s) { await DB.put('scans', s); st.scans = await DB.byExam(st.examId); }
+function drawReview() {
+  const { s } = rv, e = exam(), g = gradeScan(e, s), a = alertsOf(s), form = e.pkg.forms.find(f => f.index === s.formIdx), stu = studentOf(s.studentId), c = course(e);
+  const qi = rv.queue ? rv.queue.indexOf(s.id) : -1;
+  $('#modalBox').innerHTML = `
+    <div class="rvTop"><button class="b s sm" onclick="closeReview()">✕</button>
+      <div class="tt">${esc(s.studentId)} ${stu ? esc(stu.apellidos + ' ' + stu.nombres) : ''}<div class="mut">Forma ${esc(form ? form.name : '?')} · ${g.ok}/${g.tot} correctas · nota <b>${fmt(g.grade, e.config.decimals)}</b></div></div>
+      ${rv.queue ? `<button class="b s sm" ${qi <= 0 ? 'disabled' : ''} onclick="openReview('${rv.queue[qi - 1]}')">◀</button><span class="mut">${qi + 1}/${rv.queue.length}</span><button class="b s sm" ${qi >= rv.queue.length - 1 ? 'disabled' : ''} onclick="openReview('${rv.queue[qi + 1]}')">▶</button>` : ''}
+    </div>
+    <div>${a.map(x => `<span class="pill ${x.t === 'blank' ? '' : x.t === 'doubt' ? 'y' : 'r'}">${esc(x.txt)}</span>`).join('') || '<span class="pill g">sin avisos</span>'}</div>
+    <div class="row">
+      <label>N.º de lista <input type="text" id="rvId" inputmode="numeric" maxlength="3" value="${esc(s.studentId)}"></label>
+      ${c ? `<label style="flex:2 1 200px;">Estudiante <select id="rvStu"><option value="">— elegir de la lista —</option>${c.students.map(p => `<option value="${p.lista}" ${p.lista === s.studentId ? 'selected' : ''}>${p.lista} · ${esc(p.apellidos + ' ' + p.nombres)}</option>`).join('')}</select></label>` : ''}
+      <label>Forma <select id="rvForm">${e.pkg.forms.map(f => `<option value="${f.index}" ${f.index === s.formIdx ? 'selected' : ''}>${esc(f.name)}${f.code ? ' (' + esc(f.code) + ')' : ''}</option>`).join('')}</select></label>
+    </div>
+    <div class="legend"><span><i style="background:var(--ok)"></i>correcta</span><span><i style="background:var(--bad)"></i>incorrecta</span><span><i style="border:2px solid var(--exp)"></i>debió marcar</span><span><i style="border:2px dashed var(--dub)"></i>dudosa</span></div>
+    <canvas id="rvCanvas"></canvas>
+    <div class="mut" style="text-align:center;">Toca una burbuja en la imagen o en la lista para marcarla o desmarcarla.</div>
+    <div class="qgrid" id="rvQ">${form.items.map((it, i) => {
+      const m = s.items[i].marked, d = s.items[i].doubt || [], p = g.per[i], fl = (m.length > 1 || (d.length && !s.items[i].resolved));
+      return `<div class="qc ${fl ? 'flag' : p.st === 'ok' ? 'ok' : p.st === 'annul' ? '' : 'bad'}"><span class="n">${i + 1}</span>${LET.slice(0, e.pkg.sheet.plan.K || 5).split('').map(L => `<button data-q="${i}" data-l="${L}" class="${m.includes(L) ? 'm' : ''} ${it.key.includes(L) ? 'k' : ''} ${d.includes(L) ? 'd' : ''}">${L}</button>`).join('')}${p.st === 'annul' ? ' <span class="mut">anulada</span>' : ''}</div>`;
+    }).join('')}</div>
+    <div class="row" style="margin-top:10px;">
+      <button class="b" id="rvOk">✓ Revisada${rv.queue && qi < rv.queue.length - 1 ? ' → siguiente' : ''}</button>
+      <button class="b w" id="rvDel">Eliminar hoja</button>
+    </div>
+    <details><summary>Historial de cambios (${s.edits.length})</summary><div class="mut">${s.edits.map(x => `${x.ts.slice(0, 16).replace('T', ' ')} · ${esc(x.what)}: ${esc(JSON.stringify(x.from))} → ${esc(JSON.stringify(x.to))}`).join('<br>') || 'Sin cambios: lectura automática.'}</div>
+      <div class="mut">Leída: ${esc(s.ts.slice(0, 16).replace('T', ' '))} · ${esc(s.source || '')} · n.º detectado: ${esc(s.detectedId)}</div></details>`;
+  paintReview();
+  const setId = async v => {
+    v = (v || '').trim(); if (v === s.studentId) return;
+    if (!/^\d{3}$/.test(v)) { toast('El n.º de lista debe tener 3 dígitos'); return; }
+    logEdit(s, 'n.º de lista', s.studentId, v); s.studentId = v; await saveScan(s); drawReview();
+  };
+  $('#rvId').onchange = ev => setId(ev.target.value);
+  if ($('#rvStu')) $('#rvStu').onchange = ev => setId(ev.target.value);
+  $('#rvForm').onchange = async ev => { const v = +ev.target.value; logEdit(s, 'forma', s.formIdx, v); s.formIdx = v; await saveScan(s); drawReview(); };
+  $('#rvQ').onclick = ev => { const b = ev.target.closest('button[data-q]'); if (b) toggleBubble(+b.dataset.q, b.dataset.l); };
+  $('#rvOk').onclick = async () => {
+    s.items.forEach(it => { if (it.doubt && it.doubt.length) it.resolved = true; if (it.marked.length > 1) it.okMulti = true; if (!it.marked.length) it.resolved = true; });
+    if (!s.reviewed) logEdit(s, 'revisión', false, true);
+    s.reviewed = true; await saveScan(s);
+    if (rv.queue && qi < rv.queue.length - 1) openReview(rv.queue[qi + 1]); else closeReview();
+  };
+  $('#rvDel').onclick = async () => { if (!confirm('¿Eliminar esta hoja escaneada? (la imagen también)')) return; await DB.del('scans', s.id); await DB.del('blobs', s.id); st.scans = await DB.byExam(st.examId); closeReview(); };
+  $('#rvCanvas').onclick = ev => {
+    const cv = ev.target, r = cv.getBoundingClientRect(), S = cv.width / e.pkg.sheet.plan.W;
+    const x = (ev.clientX - r.left) * cv.width / r.width / S, y = (ev.clientY - r.top) * cv.height / r.height / S;
+    let best = null, bd = 1e9;
+    s.geo.q.forEach((row, i) => row.forEach(([bx, by], j) => { const d = Math.hypot(bx - x, by - y); if (d < bd) { bd = d; best = [i, LET[j]]; } }));
+    if (best && bd < e.pkg.sheet.plan.r * 1.3) toggleBubble(best[0], best[1]);
+  };
+}
+async function toggleBubble(i, L) {
+  const s = rv.s, it = s.items[i], before = it.marked.slice();
+  it.marked = it.marked.includes(L) ? it.marked.filter(x => x !== L) : [...it.marked, L].sort();
+  it.resolved = true; it.okMulti = it.marked.length > 1;
+  logEdit(s, `P${i + 1}`, before.join('') || '—', it.marked.join('') || '—');
+  await saveScan(s); drawReview();
+}
+function paintReview() {
+  const { s, img } = rv, e = exam(), pl = e.pkg.sheet.plan, cv = $('#rvCanvas'), S = 8;
+  cv.width = Math.round(pl.W * S); cv.height = Math.round(pl.H * S);
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (img.src && img.naturalWidth) ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  const form = e.pkg.forms.find(f => f.index === s.formIdx), g = gradeScan(e, s), R = pl.r * S;
+  const ring = (x, y, col, w, dash, fill) => { ctx.beginPath(); ctx.arc(x * S, y * S, R * 1.12, 0, 2 * Math.PI); ctx.setLineDash(dash || []); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.setLineDash([]); };
+  s.geo.q.forEach((row, i) => {
+    const it = form.items[i], m = s.items[i].marked, d = s.items[i].doubt || [], p = g.per[i];
+    row.forEach(([x, y], j) => {
+      const L = LET[j], isK = it && keyOf(e, it).includes(L), isM = m.includes(L);
+      if (p.st === 'annul') { if (isM) ring(x, y, '#888', 3); return; }
+      if (isM && isK) ring(x, y, '#0d8a3e', 4, null, 'rgba(13,138,62,.25)');
+      else if (isM) ring(x, y, '#c62828', 4, null, 'rgba(198,40,40,.22)');
+      else if (isK && p.st !== 'ok') ring(x, y, '#1e63d6', 4);
+      if (d.includes(L) && !s.items[i].resolved) ring(x, y, '#e07b00', 3, [6, 4]);
+    });
+  });
+  // n.º de lista leído
+  s.geo.id.forEach((col, j) => { const dgt = s.studentId[j]; if (/\d/.test(dgt)) { const [x, y] = col[+dgt]; ring(x, y, '#1e63d6', 3); } });
+}
+
+/* ---------------- ESTADÍSTICA ---------------- */
+function computeStats(e, scans) {
+  const graded = scans.map(s => ({ s, g: gradeScan(e, s) }));
+  const n = graded.length, grades = graded.map(x => x.g.grade), fracs = graded.map(x => x.g.frac);
+  const mean = a => a.reduce((s, v) => s + v, 0) / (a.length || 1);
+  const sd = a => { const m = mean(a); return Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / Math.max(1, a.length - 1)); };
+  const items = {};
+  graded.forEach(({ s, g }) => {
+    const form = e.pkg.forms.find(f => f.index === s.formIdx); if (!form) return;
+    form.items.forEach((it, i) => {
+      const o = items[it.id] || (items[it.id] = { id: it.id, n: 0, credit: 0, blank: 0, pos: [], forms: new Set(), choices: {}, pairs: [] });
+      if (g.per[i].st === 'annul' && (e.config.questions[it.id] || {}).annul === 'excluir') return;
+      o.n++; o.credit += g.per[i].credit; o.forms.add(form.name); o.pos.push(i + 1);
+      const m = s.items[i].marked;
+      if (!m.length) o.blank++;
+      m.forEach(L => { const b = it.map[L] || L; o.choices[b] = (o.choices[b] || 0) + 1; });
+      const restFrac = g.tot - g.per[i].w > 0 ? (g.pts - g.per[i].credit * g.per[i].w) / (g.tot - g.per[i].w) : 0;
+      o.pairs.push([g.per[i].credit, restFrac]);
+    });
+  });
+  Object.values(items).forEach(o => {
+    o.p = o.n ? o.credit / o.n : 0;
+    // discriminación: correlación punto-biserial corregida (ítem vs. resto del examen)
+    const xs = o.pairs.map(p => p[0]), ys = o.pairs.map(p => p[1]);
+    const mx = mean(xs), my = mean(ys), sx = sd(xs), sy = sd(ys);
+    o.r = (o.n > 2 && sx > 0 && sy > 0) ? xs.reduce((s, x, k) => s + (x - mx) * (ys[k] - my), 0) / ((o.n - 1) * sx * sy) : null;
+  });
+  // KR-20 por forma (cada forma tiene sus propias preguntas)
+  const byForm = {};
+  graded.forEach(x => (byForm[x.s.formIdx] = byForm[x.s.formIdx] || []).push(x));
+  const forms = Object.entries(byForm).map(([fi, arr]) => {
+    const f = e.pkg.forms.find(ff => ff.index === +fi), k = f.items.length;
+    let kr = null;
+    if (arr.length >= 5) {
+      const tot = arr.map(x => x.g.per.reduce((s, p) => s + p.credit, 0));
+      const pq = f.items.reduce((s, it, i) => { const p = mean(arr.map(x => x.g.per[i].credit >= 1 ? 1 : 0)); return s + p * (1 - p); }, 0);
+      const v = sd(tot) ** 2; kr = v > 0 ? (k / (k - 1)) * (1 - pq / v) : null;
+    }
+    return { name: f.name, code: f.code, n: arr.length, mean: mean(arr.map(x => x.g.grade)), kr };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = grades.slice().sort((a, b) => a - b);
+  return { n, mean: mean(grades), sd: sd(grades), median: n ? sorted[n >> 1] : 0, min: sorted[0] || 0, max: sorted[n - 1] || 0,
+    pass: grades.filter(g => g >= e.config.pass).length, items: Object.values(items), forms, grades };
+}
+/* ---------- Corregir la clave de una pregunta del banco (se aplica a todas las formas) ---------- */
+const BANK_LS = 'quizfusion_bank_v1';
+function localBank() { try { return JSON.parse(localStorage.getItem(BANK_LS) || 'null'); } catch (e) { return null; } }
+function saveLocalBank(b) { try { localStorage.setItem(BANK_LS, JSON.stringify(b)); } catch (e) {} }
+function keyEditor(e, id) {
+  const q = e.pkg.questions[id] || { alternatives: [], corrects: [] }, qc = e.config.questions[id] || {}, cur = bankKeyOf(e, id);
+  const changed = qc.key && qc.key.length, inBank = (localBank() || []).some(b => b.id === id);
+  const uses = e.pkg.forms.filter(f => f.items.some(it => it.id === id)).map(f => f.name);
+  return `<details class="keyed"><summary>${changed ? `<span class="pill r">clave corregida: ${cur.join(', ')} (original ${(q.corrects || []).join(', ') || '—'})</span>` : `Clave: <b>${cur.join(', ') || '—'}</b>`} · ✏️ corregir</summary>
+    <div class="mut">Marca la(s) respuesta(s) correcta(s). Se aplica a las ${uses.length} formas donde salió (${uses.join(', ')}), cada una con su letra impresa, y se recalculan todas las notas.</div>
+    ${q.alternatives.map(a => `<label class="chk"><input type="checkbox" data-kq="${esc(id)}" value="${a.letter}" ${cur.includes(a.letter) ? 'checked' : ''}> ${esc(a.text)}</label>`).join('')}
+    ${inBank ? `<label class="chk"><input type="checkbox" data-kbank="${esc(id)}" checked> Corregir también la pregunta en el banco del generador (para quices futuros)</label>` : ''}
+    <div class="row"><button class="b sm" data-ksave="${esc(id)}">Guardar y recalificar</button>${changed ? `<button class="b s sm" data-kreset="${esc(id)}">Volver a la clave original</button>` : ''}</div></details>`;
+}
+function bindKeyEditors(v, e, after) {
+  v.querySelectorAll('[data-ksave]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.ksave, sel = [...v.querySelectorAll(`[data-kq="${CSS.escape(id)}"]:checked`)].map(x => x.value).sort();
+    if (!sel.length) { toast('Marca al menos una respuesta correcta (o anula la pregunta)'); return; }
+    const orig = ((e.pkg.questions[id] || {}).corrects || []).slice().sort();
+    const qc = e.config.questions[id] = e.config.questions[id] || {};
+    if (sel.join() === orig.join()) delete qc.key; else qc.key = sel;
+    (qc.log = qc.log || []).push({ ts: new Date().toISOString(), key: sel });
+    await DB.put('exams', e);
+    const bx = v.querySelector(`[data-kbank="${CSS.escape(id)}"]`);
+    if (bx && bx.checked) { const bk = localBank(), q = bk && bk.find(x => x.id === id); if (q) { q.corrects = sel; q.correctAnswer = sel[0]; saveLocalBank(bk); } }
+    await syncCorrectionToSiblings(e, id, sel);
+    toast(`Clave ${sel.join(', ')} aplicada · notas recalculadas`); after();
+  });
+  v.querySelectorAll('[data-kreset]').forEach(b => b.onclick = async () => { const qc = e.config.questions[b.dataset.kreset]; delete qc.key; await DB.put('exams', e); toast('Clave original restaurada'); after(); });
+}
+/* La misma pregunta del banco puede estar en otros exámenes cargados: ofrecer corregirla allí también */
+async function syncCorrectionToSiblings(e, id, sel) {
+  const others = st.exams.filter(x => x.examId !== e.examId && x.pkg.questions[id] && bankKeyOf(x, id).slice().sort().join() !== sel.join());
+  if (!others.length) return;
+  if (!confirm(`Esta pregunta también salió en ${others.length} examen(es) más: ${others.map(x => x.pkg.title + ' ' + (x.pkg.date || '')).join('; ')}. ¿Aplicar la misma corrección allí?`)) return;
+  for (const x of others) { const qc = x.config.questions[id] = x.config.questions[id] || {}; const orig = (x.pkg.questions[id].corrects || []).slice().sort(); if (sel.join() === orig.join()) delete qc.key; else qc.key = sel; await DB.put('exams', x); }
+}
+/* Traer al calificador las correcciones hechas en el banco del generador (mismo equipo) */
+function bankDiffs(e) {
+  const bk = localBank(); if (!bk) return null;
+  const out = [];
+  Object.entries(e.pkg.questions).forEach(([id, q]) => {
+    const b = bk.find(x => x.id === id); if (!b) return;
+    const bc = (b.corrects && b.corrects.length ? b.corrects : [b.correctAnswer]).filter(Boolean).slice().sort(), cur = bankKeyOf(e, id).slice().sort();
+    const oa = q.alternatives || [], na = b.alternatives || [], nt = na.map(a => a.text);
+    const sameAlts = oa.map(a => a.letter).join() === na.map(a => a.letter).join() && !oa.some((a, i) => nt.indexOf(a.text) >= 0 && nt.indexOf(a.text) !== i);   // sin reordenar
+    const qc = (e.config.questions || {})[id] || {}, orig = (q.corrects || []).slice().sort();
+    if (qc.key && qc.key.length && bc.join() === orig.join() && b.question === q.text) return;   // corrección hecha solo en el calificador; el banco no cambió
+    const textChanged = b.question !== q.text || JSON.stringify((b.alternatives || []).map(a => a.text)) !== JSON.stringify((q.alternatives || []).map(a => a.text));
+    if (bc.join() !== cur.join() || textChanged) out.push({ id, b, bc, cur, sameAlts, keyChanged: bc.join() !== cur.join(), textChanged });
+  });
+  return out;
+}
+async function applyBankDiffs(e, diffs) {
+  for (const d of diffs) {
+    if (!d.sameAlts) continue;
+    const q = e.pkg.questions[d.id], qc = e.config.questions[d.id] = e.config.questions[d.id] || {};
+    q.text = d.b.question; q.alternatives = d.b.alternatives.map(a => ({ letter: a.letter, text: a.text }));
+    if (d.keyChanged) { const orig = (q.corrects || []).slice().sort(); if (d.bc.join() === orig.join()) delete qc.key; else qc.key = d.bc; (qc.log = qc.log || []).push({ ts: new Date().toISOString(), key: d.bc, from: 'banco' }); }
+  }
+  await DB.put('exams', e);
+}
+function vStats() {
+  const v = $('#view'); if (!st.exams.length) { v.innerHTML = needExam(); return; }
+  const e = exam(), S = computeStats(e, st.scans);
+  if (!S.n) { v.innerHTML = '<div class="card empty">Escanea hojas para ver la estadística.</div>'; return; }
+  const bins = Array.from({ length: 10 }, () => 0), lo = +e.config.min, hi = +e.config.max;
+  S.grades.forEach(g => bins[Math.min(9, Math.floor((g - lo) / (hi - lo + 1e-9) * 10))]++);
+  const bmax = Math.max(...bins, 1);
+  const qtext = id => (e.pkg.questions[id] || {}).text || id;
+  const verdict = o => o.p < 0.3 ? '<span class="pill r">difícil: ¿no se entendió?</span>' : o.p > 0.9 ? '<span class="pill g">muy fácil</span>' : '' ;
+  const disc = o => o.r == null ? '—' : o.r < 0 ? `${fmt(o.r, 2)} ⚠ revisar clave` : fmt(o.r, 2);
+  const items = S.items.sort((a, b) => a.p - b.p);
+  v.innerHTML = `
+    <div class="card"><h2>${esc(e.pkg.title)} — ${S.n} hojas</h2>
+      <div class="row"><span class="pill b">promedio ${fmt(S.mean, 2)}</span><span class="pill">mediana ${fmt(S.median, 1)}</span><span class="pill">desv. ${fmt(S.sd, 2)}</span><span class="pill">mín ${fmt(S.min, 1)} · máx ${fmt(S.max, 1)}</span><span class="pill ${S.pass / S.n >= 0.6 ? 'g' : 'r'}">aprueban ${S.pass} (${Math.round(S.pass / S.n * 100)} %)</span></div>
+      <div class="bars">${bins.map((b, i) => `<div style="height:${b / bmax * 100}%" title="${b}"><span>${fmt(lo + (hi - lo) * i / 10, 1)}</span></div>`).join('')}</div><div style="height:18px"></div>
+    </div>
+    <div class="card"><h2>Por forma</h2><table class="t"><tr><th>Forma</th><th>Hojas</th><th>Promedio</th><th>Confiabilidad KR-20</th></tr>
+      ${S.forms.map(f => `<tr><td>${esc(f.name)}${f.code ? ' (' + esc(f.code) + ')' : ''}</td><td>${f.n}</td><td>${fmt(f.mean, 2)}</td><td>${f.kr == null ? '<span class="mut">pocas hojas</span>' : fmt(f.kr, 2)}</td></tr>`).join('')}</table>
+      <div class="mut">KR-20 cerca de 0,7 o más: el examen mide de forma consistente. Requiere ≥ 5 hojas por forma.</div></div>
+    <div class="card"><h2>Por pregunta del banco (ordenadas de más difícil a más fácil)</h2>
+      <div class="mut">% acierto = qué tanto la respondieron bien (en todas las formas donde salió). Discriminación = si la aciertan más los que mejor les fue en el resto del examen; negativa sugiere clave errada o pregunta confusa.</div>
+      ${items.map(o => { const q = e.pkg.questions[o.id] || { alternatives: [], corrects: [] }, qc = e.config.questions[o.id] || {};
+        return `<div class="item"><div class="itq">${esc(qtext(o.id))}</div>
+          <div class="row" style="margin:4px 0;"><span class="pill ${o.p < 0.3 ? 'r' : o.p > 0.9 ? 'g' : 'b'}"><b>${Math.round(o.p * 100)} %</b> acierto</span><span class="pill">salió ${o.n} veces · formas ${[...o.forms].join(', ')}</span><span class="pill">discr. ${disc(o)}</span>${verdict(o)}</div>
+          ${q.alternatives.map(a => { const pc = Math.round((o.choices[a.letter] || 0) / o.n * 100), ok = bankKeyOf(e, o.id).includes(a.letter);
+            return `<div class="dist"><span class="lb">${ok ? '✅' : ''} ${esc(a.text)}</span><span class="br"><i style="width:${pc}%;background:${ok ? 'var(--ok)' : '#c9ced6'}"></i></span><span class="pc">${pc} %</span></div>`; }).join('')}
+          <div class="dist"><span class="lb mut">en blanco</span><span class="br"><i style="width:${Math.round(o.blank / o.n * 100)}%;background:#eee"></i></span><span class="pc">${Math.round(o.blank / o.n * 100)} %</span></div>
+          <div class="row"><select data-annul="${esc(o.id)}" style="width:auto;font-size:13px;"><option value="">cuenta normal</option><option value="excluir" ${qc.annul === 'excluir' ? 'selected' : ''}>anular (no cuenta)</option><option value="todos" ${qc.annul === 'todos' ? 'selected' : ''}>dar por buena a todos</option></select>
+            <span class="mut">peso</span><input type="number" step="0.5" min="0" data-w="${esc(o.id)}" value="${qc.w != null ? qc.w : 1}" style="width:70px;font-size:13px;padding:4px;"></div>
+          ${keyEditor(e, o.id)}</div>`; }).join('')}
+      <div class="row"><button class="b s sm" id="expStats">⬇ Estadística (CSV)</button></div></div>`;
+  v.querySelectorAll('[data-annul]').forEach(sel => sel.onchange = async ev => { const id = ev.target.dataset.annul; const qc = e.config.questions[id] = e.config.questions[id] || {}; qc.annul = ev.target.value || undefined; await DB.put('exams', e); toast('Notas recalculadas'); vStats(); });
+  bindKeyEditors(v, e, vStats);
+  v.querySelectorAll('[data-w]').forEach(inp => inp.onchange = async ev => { const id = ev.target.dataset.w; const qc = e.config.questions[id] = e.config.questions[id] || {}; qc.w = Math.max(0, +ev.target.value || 0); await DB.put('exams', e); toast('Notas recalculadas'); vStats(); });
+  $('#expStats').onclick = () => {
+    const rows = [['Pregunta', 'Veces', 'Acierto', 'Discriminacion', 'En_blanco', 'Formas', ...'ABCDE'.split('').map(L => 'Eligio_' + L)]];
+    items.forEach(o => rows.push([qtext(o.id), o.n, (o.p * 100).toFixed(0) + '%', o.r == null ? '' : o.r.toFixed(2), (o.blank / o.n * 100).toFixed(0) + '%', [...o.forms].join(' '), ...'ABCDE'.split('').map(L => ((o.choices[L] || 0) / o.n * 100).toFixed(0) + '%')]));
+    downloadCSV(`Estadistica_${fileBase()}.csv`, rows);
+  };
+}
+
+/* ---------------- EXÁMENES ---------------- */
+function vExams() {
+  const v = $('#view');
+  v.innerHTML = `
+    <div class="card"><h2>Cargar</h2>
+      <div class="row"><button class="b" onclick="$('#fPkg').click()">📦 Paquete de examen (.json) o respaldo (.zip)</button></div>
+      <div class="mut">El paquete sale de ✏️ Generar (“➕ Cargar en el calificador” en este equipo, o “📦 Descargar paquete” para otro). Puedes tener varios exámenes y escanear sus hojas mezcladas.</div>
+      <div class="row"><button class="b s sm" id="bakAll">💾 Respaldo completo (.zip)</button><span class="mut">todos los exámenes, cursos, notas y fotos de las hojas; se restaura con el botón de arriba.</span></div></div>
+    ${bankBanner()}
+    ${st.exams.map(e => { const c = course(e), n = e.examId === st.examId ? st.scans.length : null; return `
+    <div class="card"><h2>${esc(e.pkg.title || 'Examen')} ${esc(e.pkg.date || '')}</h2>
+      <div class="mut">Examen n.º ${e.examId} · ${e.pkg.forms.length} formas · ${e.pkg.sheet.plan.Q} preguntas · cargado ${esc((e.created || '').slice(0, 10))}</div>
+      <div class="row">
+        <label>Curso <select data-course="${e.examId}"><option value="">— sin curso —</option>${st.courses.map(c2 => `<option value="${c2.id}" ${c && c.id === c2.id ? 'selected' : ''}>${esc(c2.name)}</option>`).join('')}</select></label>
+      </div>
+      <details><summary>Calificación (escala, nota mínima, varias correctas…)</summary>${cfgForm(e)}</details>
+      <details class="keys" data-keys="${e.examId}"><summary>Claves y correcciones (${Object.keys(e.pkg.questions).length} preguntas del banco${Object.values(e.config.questions || {}).filter(q => q.key && q.key.length).length ? ' · ' + Object.values(e.config.questions).filter(q => q.key && q.key.length).length + ' corregidas' : ''})</summary><div class="keylist"></div></details>
+      <div class="row">${e.examId !== st.examId ? `<button class="b s sm" data-act="${e.examId}">Usar este examen</button>` : '<span class="pill g">activo</span>'}
+        <button class="b s sm" data-bak="${e.examId}">💾 Respaldo de este examen</button><button class="b w sm" data-del="${e.examId}">Eliminar</button></div></div>`; }).join('')}
+    <div class="credit">Calificador — generador, escáner y notas · desarrollado por JMV</div>`;
+  $('#bakAll').onclick = exportAll;
+  if ($('#bankGo')) $('#bankGo').onclick = async () => {
+    const all = st.exams.map(e => ({ e, d: bankDiffs(e) || [] })).filter(x => x.d.length);
+    for (const { e, d } of all) await applyBankDiffs(e, d);
+    toast('Correcciones del banco aplicadas · notas recalculadas'); await loadAll(); vExams();
+  };
+  v.querySelectorAll('[data-bak]').forEach(b => b.onclick = async () => { if (+b.dataset.bak !== st.examId) { st.examId = +b.dataset.bak; st.scans = await DB.byExam(st.examId); renderExamSel(); } exportZip(); });
+  v.querySelectorAll('details[data-keys]').forEach(dt => dt.ontoggle = () => {
+    if (!dt.open) return; const e = st.exams.find(x => x.examId === +dt.dataset.keys), box = dt.querySelector('.keylist');
+    box.innerHTML = Object.entries(e.pkg.questions).map(([id, q]) => `<div class="item"><div class="itq">${esc(q.text)}</div>${keyEditor(e, id)}</div>`).join('') || '<div class="mut">Sin preguntas</div>';
+    bindKeyEditors(box, e, () => { dt.ontoggle(); });
+  });
+  v.querySelectorAll('[data-course]').forEach(sel => sel.onchange = async ev => { const e = st.exams.find(x => x.examId === +ev.target.dataset.course); e.courseId = ev.target.value || null; await DB.put('exams', e); toast('Curso asignado'); });
+  v.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { st.examId = +b.dataset.act; localStorage.setItem('cal_exam', st.examId); st.scans = await DB.byExam(st.examId); renderExamSel(); vExams(); });
+  v.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const id = +b.dataset.del, ss = await DB.byExam(id);
+    if (!confirm(`¿Eliminar el examen n.º ${id} y sus ${ss.length} hojas escaneadas? Descarga antes un respaldo .zip si lo necesitas.`)) return;
+    for (const s of ss) { await DB.del('scans', s.id); await DB.del('blobs', s.id); }
+    await DB.del('exams', id); await loadAll(); vExams();
+  });
+  v.querySelectorAll('form[data-cfg]').forEach(f => f.onchange = async () => {
+    const e = st.exams.find(x => x.examId === +f.dataset.cfg), fd = new FormData(f);
+    ['max', 'min', 'pass', 'penalty'].forEach(k => e.config[k] = +String(fd.get(k)).replace(',', '.'));
+    e.config.decimals = +fd.get('decimals'); e.config.scale = fd.get('scale'); e.config.multi = fd.get('multi');
+    await DB.put('exams', e); toast('Configuración guardada · notas recalculadas');
+    f.querySelector('.cfgInfo').innerHTML = cfgInfo(e);
+  });
+}
+function bankBanner() {
+  if (!localBank()) return '';
+  const all = st.exams.map(e => ({ e, d: bankDiffs(e) || [] })).filter(x => x.d.length);
+  if (!all.length) return '';
+  const lines = all.map(({ e, d }) => `<li><b>${esc(e.pkg.title)} ${esc(e.pkg.date || '')}</b>: ${d.filter(x => x.keyChanged).length} clave(s) cambiada(s), ${d.filter(x => x.textChanged && !x.keyChanged).length} con texto corregido${d.some(x => !x.sameAlts) ? ` · ⚠ ${d.filter(x => !x.sameAlts).length} con alternativas agregadas/quitadas (no se aplican; corrígelas a mano abajo)` : ''}</li>`).join('');
+  return `<div class="card" style="border-color:#e0b100"><h2>🔄 Hay correcciones en el banco de preguntas</h2><div class="mut">Editaste en ✏️ Generar preguntas que salieron en exámenes ya cargados:</div><ul class="mut">${lines}</ul>
+    <div class="row"><button class="b sm" id="bankGo">Aplicar a esos exámenes y recalificar</button></div><div class="mut">Cada corrección llega a todas las formas donde salió la pregunta, con la letra que tenía impresa en cada una.</div></div>`;
+}
+function cfgInfo(e) {
+  const c = e.config, Q = e.pkg.sheet.plan.Q, per = (c.max - c.min) / Q;
+  return c.scale === 'lineal' ? `Con ${Q} preguntas: cada correcta vale <b>${fmt(per, 3)}</b>; 0 correctas = ${fmt(c.min, 1)}, todas = ${fmt(c.max, 1)}.`
+    : `Cada correcta vale <b>${fmt(c.max / Q, 3)}</b>; la nota nunca baja de ${fmt(c.min, 1)}.`;
+}
+function cfgForm(e) {
+  const c = e.config;
+  return `<form data-cfg="${e.examId}" onsubmit="return false">
+    <div class="row"><label>Nota máxima <input name="max" type="text" inputmode="decimal" value="${c.max}"></label>
+      <label>Nota mínima (todo malo) <input name="min" type="text" inputmode="decimal" value="${c.min}"></label>
+      <label>Aprueba desde <input name="pass" type="text" inputmode="decimal" value="${c.pass}"></label>
+      <label>Decimales <select name="decimals">${[0, 1, 2].map(d => `<option ${d === c.decimals ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div>
+    <div class="row"><label>Conversión a nota <select name="scale"><option value="lineal" ${c.scale === 'lineal' ? 'selected' : ''}>Lineal desde la mínima</option><option value="proporcional" ${c.scale === 'proporcional' ? 'selected' : ''}>Proporcional (con piso en la mínima)</option></select></label>
+      <label>Preguntas con varias correctas <select name="multi"><option value="any" ${c.multi === 'any' ? 'selected' : ''}>Basta marcar una de ellas</option><option value="all" ${c.multi === 'all' ? 'selected' : ''}>Debe marcar todas exactamente</option><option value="partial" ${c.multi === 'partial' ? 'selected' : ''}>Crédito parcial</option></select></label>
+      <label>Descuento por respuesta incorrecta <select name="penalty">${[0, 0.25, 0.333, 0.5].map(p => `<option value="${p}" ${+c.penalty === p ? 'selected' : ''}>${p ? '−' + (p === 0.333 ? '⅓' : p === 0.25 ? '¼' : '½') + ' del valor' : 'ninguno'}</option>`).join('')}</select></label></div>
+    <div class="mut cfgInfo">${cfgInfo(e)}</div>
+    <div class="mut">Doble marca en una pregunta de una sola correcta = incorrecta (y queda como aviso para que la revises). Para anular una pregunta o cambiar su peso, ve a 📊 Estadística.</div></form>`;
+}
+$('#fPkg').addEventListener('change', async ev => {
+  const files = [...ev.target.files]; ev.target.value = '';
+  for (const f of files) {
+    try {
+      if (/\.zip$/i.test(f.name)) { await importZip(await f.arrayBuffer()); continue; }
+      const pk = JSON.parse(await f.text());
+      if (pk.type !== 'calificador-jmv/examen' || !pk.sheet || pk.sheet.kind !== 'own') { alert(`${f.name}: no es un paquete de hoja propia (genéralo con “Hoja propia escaneable”).`); continue; }
+      const old = st.exams.find(e => e.examId === pk.examId);
+      if (old && !confirm(`Ya existe el examen n.º ${pk.examId}. ¿Reemplazar su paquete (se conservan las hojas escaneadas y la configuración)?`)) continue;
+      await DB.put('exams', { examId: pk.examId, pkg: pk, config: old ? old.config : JSON.parse(JSON.stringify(Object.assign({}, DEFAULT_CFG, pk.grading || {}, { questions: {} }))), courseId: old ? old.courseId : null, created: new Date().toISOString() });
+      st.examId = pk.examId; localStorage.setItem('cal_exam', st.examId);
+      toast(`Examen “${pk.title}” cargado (${pk.forms.length} formas)`);
+    } catch (e) { alert(`${f.name}: ${e.message}`); }
+  }
+  await loadAll(); render();
+});
+
+/* ---------------- CURSOS ---------------- */
+function parseRoster(text) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (!lines.length) return [];
+  const sep = lines[0].includes('\t') ? '\t' : lines[0].split(';').length > lines[0].split(',').length ? ';' : ',';
+  const split = l => l.split(sep).map(x => x.trim().replace(/^"|"$/g, ''));
+  let head = split(lines[0]).map(h => h.toLowerCase()), start = 1;
+  const find = (...ks) => head.findIndex(h => ks.some(k => h.includes(k)));
+  const findRe = re => head.findIndex(h => re.test(h));
+  let ix = { lista: findRe(/lista|^n\s*[°º.o]|^num|^#/), ap: find('apellido'), no: findRe(/^nombre|nombres/), doc: findRe(/documento|c[ée]dula|^doc\b|^id$|identificaci/), mail: find('correo', 'mail', 'email'), plan: find('plan', 'programa') };
+  if (ix.lista < 0 && ix.ap < 0) { ix = { lista: 0, ap: 1, no: 2, doc: 3, mail: 4, plan: 5 }; start = 0; }
+  const out = [];
+  lines.slice(start).forEach((l, k) => {
+    const c = split(l); let lista = (c[ix.lista] || '').replace(/\D/g, '');
+    if (!lista) lista = String(k + 1);
+    lista = lista.padStart(3, '0').slice(-3);
+    const ap = c[ix.ap] || '', no = ix.no >= 0 ? c[ix.no] || '' : '';
+    out.push({ lista, apellidos: ap, nombres: no, documento: ix.doc >= 0 ? c[ix.doc] || '' : '', correo: ix.mail >= 0 ? c[ix.mail] || '' : '', plan: ix.plan >= 0 ? c[ix.plan] || '' : '' });
+  });
+  return out;
+}
+/* =====================================================================
+   CURSOS: varios cursos a la vez, lista, planilla de notas, respaldo y portal web de notas
+   ===================================================================== */
+const normDoc = d => String(d || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+const num = v => { if (v == null) return null; const s = String(v).trim().replace(',', '.'); if (s === '' || isNaN(+s)) return null; return +s; };
+const fmtN = (v, d) => v == null ? '' : fmt(v, d);
+function openBox(html) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function closeBox() { $('#modal').classList.add('hidden'); $('#modalBox').innerHTML = ''; }
+function ensureCourse(c) {
+  c.students = c.students || []; c.cols = c.cols || []; c.vals = c.vals || {}; c.meta = c.meta || {};
+  c.groups = c.groups || []; c.decimals = c.decimals ?? 1; c.pass = c.pass ?? 3; c.max = c.max ?? 5;
+  c.portal = c.portal || { mode: 'clave', claves: {}, salt: '', note: '' };
+  return c;
+}
+async function saveCourse(c) { c.updated = new Date().toISOString(); await DB.put('courses', c); }
+const studentName = p => `${p.apellidos || ''} ${p.nombres || ''}`.trim();
+
+/* ---- columnas y valores de la planilla ---- */
+function courseCols(c) {
+  const ex = st.exams.filter(e => e.courseId === c.id).sort((a, b) => ((a.pkg.date || a.created || '') + '').localeCompare((b.pkg.date || b.created || '') + ''))
+    .map(e => ({ id: 'ex' + e.examId, kind: 'exam', examId: e.examId, name: (e.pkg.title || 'Examen'), date: e.pkg.date || (e.created || '').slice(0, 10), group: (c.meta['ex' + e.examId] || {}).group ?? 'Quices', max: +e.config.max }));
+  return [...ex, ...c.cols.map(k => ({ ...k, kind: 'manual' }))];
+}
+async function courseValues(c, cols) {
+  const out = {};
+  for (const k of cols) {
+    const v = out[k.id] = {};
+    if (k.kind === 'exam') {
+      const e = st.exams.find(x => x.examId === k.examId), scans = await DB.byExam(k.examId), latest = {};
+      scans.forEach(s => { if (/^\d{3}$/.test(s.studentId) && (!latest[s.studentId] || latest[s.studentId].ts < s.ts)) latest[s.studentId] = s; });
+      Object.entries(latest).forEach(([l, s]) => { const g = gradeScan(e, s); if (!g.error) v[l] = g.grade; });
+    }
+    Object.entries(c.vals[k.id] || {}).forEach(([l, x]) => { if (x != null && x !== '') v[l] = +x; });
+  }
+  return out;
+}
+function summaryOf(c, cols, vals, lista) {
+  const byG = {};
+  cols.forEach(k => { const x = (vals[k.id] || {})[lista]; if (x == null) return; (byG[k.group || 'Sin grupo'] = byG[k.group || 'Sin grupo'] || []).push(x); });
+  const ws = Object.fromEntries(c.groups.map(g => [g.name, +g.w || 0]));
+  const grupos = Object.entries(byG).map(([n, a]) => ({ n, w: ws[n] ?? 0, avg: a.reduce((s, v) => s + v, 0) / a.length, k: a.length }));
+  const r = v => v == null ? null : Math.round(v * 10 ** c.decimals) / 10 ** c.decimals;
+  if (!c.groups.length || !grupos.some(g => g.w > 0)) {  // sin porcentajes: promedio simple de todas las notas
+    const all = Object.values(byG).flat();
+    return { grupos, acum: all.length ? r(all.reduce((s, v) => s + v, 0) / all.length) : null, lleva: null };
+  }
+  const wsum = grupos.reduce((s, g) => s + g.w, 0), tot = c.groups.reduce((s, g) => s + (+g.w || 0), 0);
+  const acum = wsum ? grupos.reduce((s, g) => s + g.w * g.avg, 0) / wsum : null;
+  const lleva = tot ? grupos.reduce((s, g) => s + g.w * g.avg, 0) / tot : null;
+  return { grupos, acum: r(acum), lleva: r(lleva) };
+}
+
+/* ---- lectura de tablas pegadas o archivos (Excel/Sheets/CSV/TXT) ---- */
+function splitTable(text) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return [];
+  const sep = lines[0].includes('\t') ? '\t' : lines[0].split(';').length > lines[0].split(',').length ? ';' : ',';
+  return lines.map(l => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; });
+}
+/* Cruza filas con estudiantes: por n.º de lista, documento o correo; si no hay columna clave, en el orden de la lista */
+function gradesFromTable(c, rows) {
+  if (!rows.length) return { cols: [], warn: 'vacío' };
+  const isHdr = rows.length > 1 ? rows[0].some((x, i) => x && num(x) == null && num(rows[1][i]) != null) || rows[0].some(x => /lista|documento|c[ée]dula|correo/i.test(x)) : false;
+  const head = isHdr ? rows[0].map(h => h.toLowerCase()) : rows[0].map((_, i) => '');
+  const body = isHdr ? rows.slice(1) : rows;
+  const byL = Object.fromEntries(c.students.map(p => [p.lista, p])), byD = Object.fromEntries(c.students.filter(p => p.documento).map(p => [normDoc(p.documento), p])), byM = Object.fromEntries(c.students.filter(p => p.correo).map(p => [p.correo.toLowerCase(), p]));
+  const keyCols = [], skip = new Set();
+  head.forEach((h, i) => { if (/lista|^n\s*[°º.o_]|^num|^#/.test(h)) keyCols.push([i, 'l']); else if (/documento|c[ée]dula|^doc|identific/.test(h)) keyCols.push([i, 'd']); else if (/correo|mail/.test(h)) keyCols.push([i, 'm']); if (/apellido|nombre|plan|programa|forma|c[óo]digo|aviso|revisad|correctas|total$/.test(h)) skip.add(i); });
+  if (!isHdr || !keyCols.length) {  // sin encabezado: ¿la 1.ª columna es n.º de lista o documento?
+    const c0 = body.map(r => r[0] || '');
+    if (c0.filter(x => byL[x.replace(/\D/g, '').padStart(3, '0').slice(-3)] && /^\d{1,3}$/.test(x)).length > body.length * 0.6) keyCols.push([0, 'l']);
+    else if (c0.filter(x => byD[normDoc(x)]).length > body.length * 0.6) keyCols.push([0, 'd']);
+  }
+  keyCols.forEach(([i]) => skip.add(i));
+  const find = r => { for (const [i, t] of keyCols) { const x = r[i] || ''; const p = t === 'l' ? byL[x.replace(/\D/g, '').padStart(3, '0').slice(-3)] : t === 'd' ? byD[normDoc(x)] : byM[x.toLowerCase()]; if (p) return p; } return null; };
+  const ncols = Math.max(...rows.map(r => r.length));
+  const dataIdx = [...Array(ncols).keys()].filter(i => !skip.has(i) && body.some(r => num(r[i]) != null));
+  const unmatched = [];
+  const cols = dataIdx.map((i, k) => ({ name: isHdr ? rows[0][i] : `Nota ${k + 1}`, vals: {} }));
+  body.forEach((r, ri) => {
+    const p = keyCols.length ? find(r) : c.students[ri];
+    if (!p) { unmatched.push(r.slice(0, 3).join(' ')); return; }
+    dataIdx.forEach((i, k) => { const v = num(r[i]); if (v != null) cols[k].vals[p.lista] = v; });
+  });
+  return { cols, unmatched, byOrder: !keyCols.length };
+}
+
+/* ---- vistas ---- */
+function vCourses() {
+  if (st.courseId && st.courses.find(c => c.id === st.courseId)) return vCourse();
+  st.courseId = null;
+  const v = $('#view');
+  v.innerHTML = `
+    ${st.courses.map(c => { ensureCourse(c); const nex = st.exams.filter(e => e.courseId === c.id).length; return `
+    <div class="card"><h2>${esc(c.name)}</h2>
+      <div class="mut">${c.students.length} estudiantes · ${nex} examen(es) escaneados · ${c.cols.length} nota(s) manuales${c.portal.published ? ' · 🌐 publicado ' + esc(c.portal.published.slice(0, 16).replace('T', ' ')) : ''}</div>
+      <div class="row"><button class="b sm" data-copen="${c.id}">📒 Abrir (planilla, lista, portal)</button><button class="b s sm" data-cbak="${c.id}">💾 Respaldo del curso</button><button class="b w sm" data-cdel="${c.id}">Eliminar</button></div></div>`; }).join('')}
+    <div class="card"><h2>Nuevo curso</h2>
+      <div class="row"><label>Nombre <input type="text" id="cName" placeholder="Asignatura · Grupo · Semestre"></label></div>
+      <label class="mut">Lista (pega desde Excel/Sheets o abre un CSV/TXT: N.º lista, Apellidos, Nombres, Documento, Correo, Plan). Con o sin encabezado.</label>
+      <textarea id="cList" placeholder="N° lista	Apellidos	Nombres	Documento	Correo
+001	Apellido Apellido	Nombre Nombre	1000000001	estudiante@correo.edu"></textarea>
+      <div class="row"><button class="b" id="cAdd">Crear curso</button><button class="b s" onclick="$('#fRoster').click()">Lista desde archivo…</button><button class="b s" onclick="$('#fCourse').click()">📥 Cargar respaldo de curso (.json)</button></div>
+      <div class="mut">Puedes tener todos los cursos que quieras a la vez; cada examen se asigna a su curso en 🗂️ Exámenes.</div></div>`;
+  $('#cAdd').onclick = async () => {
+    const name = $('#cName').value.trim() || 'Curso ' + (st.courses.length + 1), students = parseRoster($('#cList').value);
+    if (!students.length) { toast('Pega la lista de estudiantes'); return; }
+    const dup = students.map(s => s.lista).filter((x, i, a) => a.indexOf(x) !== i);
+    if (dup.length && !confirm(`N.º de lista repetidos: ${[...new Set(dup)].join(', ')}. ¿Crear igual?`)) return;
+    const c = ensureCourse({ id: uid(), name, students, created: new Date().toISOString() }); await saveCourse(c);
+    const e = exam(); if (e && !e.courseId) { e.courseId = c.id; await DB.put('exams', e); }
+    await loadAll(); toast(`Curso creado con ${students.length} estudiantes`); st.courseId = c.id; vCourses();
+  };
+  v.querySelectorAll('[data-copen]').forEach(b => b.onclick = () => { st.courseId = b.dataset.copen; st.ctab = st.ctab || 'planilla'; vCourses(); });
+  v.querySelectorAll('[data-cbak]').forEach(b => b.onclick = () => backupCourse(st.courses.find(c => c.id === b.dataset.cbak)));
+  v.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
+    const c = st.courses.find(x => x.id === b.dataset.cdel);
+    if (!confirm(`¿Eliminar el curso “${c.name}” con su lista y notas manuales? (los exámenes y hojas escaneadas se conservan). Descarga antes su respaldo.`)) return;
+    for (const e of st.exams.filter(e => e.courseId === c.id)) { e.courseId = null; await DB.put('exams', e); }
+    await DB.del('courses', c.id); await loadAll(); vCourses();
+  });
+}
+function backupCourse(c) {
+  const data = { type: 'calificador-jmv/curso', version: 1, saved: new Date().toISOString(), course: c };
+  download(`Curso_${c.name.replace(/[^\wáéíóúñÁÉÍÓÚÑ\-]+/g, '_')}_${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify(data)], { type: 'application/json' }));
+}
+$('#fRoster').addEventListener('change', async ev => { const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; const box = $('#cList') || $('#lstPaste'); if (box) box.value = await f.text(); if ($('#cName') && !$('#cName').value) $('#cName').value = f.name.replace(/\.\w+$/, ''); });
+$('#fCourse').addEventListener('change', async ev => {
+  for (const f of [...ev.target.files]) {
+    try {
+      const d = JSON.parse(await f.text());
+      if (d.type !== 'calificador-jmv/curso' || !d.course) { alert(`${f.name}: no es un respaldo de curso`); continue; }
+      const old = st.courses.find(c => c.id === d.course.id);
+      if (old && !confirm(`El curso “${old.name}” ya existe en este equipo. ¿Reemplazarlo por el del respaldo (${(d.saved || '').slice(0, 10)})?`)) continue;
+      await DB.put('courses', ensureCourse(d.course)); toast(`Curso “${d.course.name}” cargado`);
+    } catch (e) { alert(`${f.name}: ${e.message}`); }
+  }
+  ev.target.value = ''; await loadAll(); vCourses();
+});
+
+async function vCourse() {
+  const c = ensureCourse(st.courses.find(x => x.id === st.courseId)), v = $('#view'), tab = st.ctab || 'planilla';
+  v.innerHTML = `<div class="row" style="margin-top:0"><button class="b s sm" id="cBack">← Cursos</button><b style="flex:1">${esc(c.name)}</b></div>
+    <div class="seg">${[['planilla', '📒 Planilla'], ['lista', '👥 Lista'], ['portal', '🌐 Portal de notas']].map(([k, n]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div id="ctab"></div>`;
+  $('#cBack').onclick = () => { st.courseId = null; vCourses(); };
+  v.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.ctab = b.dataset.tab; vCourse(); });
+  if (tab === 'planilla') await tabPlanilla(c); else if (tab === 'lista') tabLista(c); else tabPortal(c);
+}
+
+/* ---------- PLANILLA ---------- */
+async function tabPlanilla(c) {
+  const w = $('#ctab'), cols = courseCols(c), vals = await courseValues(c, cols), D = c.decimals;
+  const groups = [...new Set([...c.groups.map(g => g.name), ...cols.map(k => k.group || 'Sin grupo')])];
+  const cls = x => x == null ? '' : x < c.pass ? 'lo' : 'hi';
+  w.innerHTML = `
+    <div class="card" style="padding:8px;"><div class="tscroll"><table class="t gb"><tr><th class="stk">N.º</th><th class="stk2">Estudiante</th>
+      ${cols.map(k => `<th class="ch" data-hcol="${k.id}" title="Tocar para editar">${k.kind === 'exam' ? '📷 ' : ''}${esc(k.name)}<br><span class="mut">${esc(k.group || '—')}${k.date ? ' · ' + esc(k.date) : ''}</span></th>`).join('')}
+      <th>Acumulada<br><span class="mut">${c.groups.some(g => +g.w) ? 'sobre lo calificado' : 'promedio'}</span></th>${c.groups.some(g => +g.w) ? '<th>Lleva<br><span class="mut">sobre 100 %</span></th>' : ''}</tr>
+      ${c.students.map(p => { const S = summaryOf(c, cols, vals, p.lista); return `<tr><td class="stk">${p.lista}</td><td class="stk2">${esc(studentName(p))}</td>
+        ${cols.map(k => { const x = vals[k.id][p.lista], ov = (c.vals[k.id] || {})[p.lista] != null && k.kind === 'exam';
+          return `<td><input class="cell ${cls(x)}${ov ? ' ov' : ''}" inputmode="decimal" data-col="${k.id}" data-l="${p.lista}" value="${x == null ? '' : fmt(x, D)}" ${k.kind === 'exam' ? 'title="Nota del escáner; si la cambias queda como corrección manual (*)"' : ''}></td>`; }).join('')}
+        <td class="grade ${cls(S.acum)}" data-acum="${p.lista}">${fmtN(S.acum, D)}</td>${c.groups.some(g => +g.w) ? `<td data-lleva="${p.lista}">${fmtN(S.lleva, D)}</td>` : ''}</tr>`; }).join('')}
+    </table></div>
+    ${!c.students.length ? '<div class="empty">Este curso no tiene estudiantes: agrégalos en 👥 Lista.</div>' : ''}
+    <div class="mut">📷 = examen escaneado (se actualiza solo al escanear o al corregir claves). Toca el título de una columna para cambiar su nombre, fecha o grupo. Celdas editables: escribe y pasa a la siguiente.</div></div>
+    <div class="card"><h2>Agregar notas</h2>
+      <div class="row"><button class="b sm" id="gbAdd">➕ Columna vacía</button><button class="b s sm" id="gbPasteB">📋 Pegar desde Excel/Sheets</button><button class="b s sm" onclick="$('#fGrades').click()">📥 Importar CSV/TXT</button></div>
+      <div id="gbPaste" class="hidden"><textarea id="gbText" placeholder="Pega una o varias columnas. Con encabezado (títulos de las notas) y, si quieres, una columna de N.º lista, Documento o Correo para cruzar. Sin columna para cruzar, se toman en el orden de la lista."></textarea>
+        <div class="row"><label>Grupo <input type="text" id="gbGroup" list="gbGroups" value="${esc(groups[0] || 'Quices')}"></label><label>Fecha <input type="text" id="gbDate" placeholder="aaaa-mm-dd"></label></div>
+        <div class="row"><button class="b sm" id="gbPasteGo">Agregar a la planilla</button></div></div>
+      <datalist id="gbGroups">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
+    <div class="card"><h2>Grupos y porcentajes</h2>
+      <div class="mut">Ej.: Quices 50 %, Parciales 40 %, Trabajo 10 %. Cada grupo promedia solo las notas que ya existan (si hiciste 8 quices de 10, promedia los 8). Sin porcentajes, la acumulada es el promedio simple.</div>
+      ${groups.map(g => { const gg = c.groups.find(x => x.name === g) || {}; return `<div class="row"><label style="flex:2">Grupo <input type="text" data-gname="${esc(g)}" value="${esc(g)}"></label><label>% <input type="number" min="0" max="100" step="1" data-gw="${esc(g)}" value="${gg.w ?? ''}"></label></div>`; }).join('')}
+      <div class="row"><label>Nota máxima <input type="text" id="gbMax" value="${c.max}"></label><label>Aprueba desde <input type="text" id="gbPass" value="${c.pass}"></label><label>Decimales <select id="gbDec">${[0, 1, 2].map(d => `<option ${d === c.decimals ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div>
+      <div class="row"><button class="b sm" id="gbGSave">Guardar porcentajes</button><span class="mut" id="gbGsum"></span></div></div>
+    <div class="card"><h2>Exportar</h2>
+      <div class="row"><button class="b sm" id="gbCsv">⬇ Planilla CSV (Excel, Google Sheets, Memphis)</button></div>
+      <div class="mut">Columnas: N_lista; Documento; Apellidos; Nombres; Correo; una columna por nota; Acumulada. Separador “;” y coma decimal (abre directo en Excel en español). En Google Sheets: Archivo → Importar → separador “punto y coma”. En Memphis: Cursos → importar planilla (cruza por documento).</div></div>`;
+  const wsum = () => { const s = c.groups.reduce((a, g) => a + (+g.w || 0), 0); $('#gbGsum').textContent = s ? `Suma: ${s} %` + (s !== 100 ? ' (no suma 100: la “Lleva” se calcula sobre ' + s + ' %)' : '') : ''; };
+  wsum();
+  w.querySelectorAll('input.cell').forEach(inp => inp.onchange = async () => {
+    const id = inp.dataset.col, l = inp.dataset.l, x = num(inp.value), k = cols.find(q => q.id === id);
+    c.vals[id] = c.vals[id] || {};
+    if (k.kind === 'exam') {  // corrección manual sobre la nota escaneada
+      if (inp.value.trim() === '') delete c.vals[id][l]; else c.vals[id][l] = x;
+    } else { if (x == null) delete c.vals[id][l]; else c.vals[id][l] = x; }
+    if (x != null && (x < 0 || x > c.max * 2)) toast('Revisa: valor fuera de escala');
+    await saveCourse(c);
+    const vv = await courseValues(c, cols), S = summaryOf(c, cols, vv, l), a = w.querySelector(`[data-acum="${l}"]`), ll = w.querySelector(`[data-lleva="${l}"]`);
+    if (a) { a.textContent = fmtN(S.acum, D); a.className = 'grade ' + cls(S.acum); } if (ll) ll.textContent = fmtN(S.lleva, D);
+    inp.className = 'cell ' + cls(vv[id][l]) + (k.kind === 'exam' && c.vals[id][l] != null ? ' ov' : '');
+  });
+  w.querySelectorAll('[data-hcol]').forEach(th => th.onclick = () => editCol(c, cols.find(k => k.id === th.dataset.hcol)));
+  $('#gbAdd').onclick = async () => { const name = prompt('Título de la nota (ej. Informe 3, Taller 2):'); if (!name) return; c.cols.push({ id: 'm' + uid(), name, date: new Date().toISOString().slice(0, 10), group: groups[0] || 'Sin grupo' }); await saveCourse(c); tabPlanilla(c); };
+  $('#gbPasteB').onclick = () => $('#gbPaste').classList.toggle('hidden');
+  $('#gbPasteGo').onclick = async () => addTable(c, $('#gbText').value, $('#gbGroup').value.trim() || 'Sin grupo', $('#gbDate').value.trim());
+  w.querySelectorAll('[data-gname]').forEach(inp => inp.onchange = () => {});
+  $('#gbGSave').onclick = async () => {
+    const renames = {};
+    w.querySelectorAll('[data-gname]').forEach(inp => { if (inp.value.trim() && inp.value.trim() !== inp.dataset.gname) renames[inp.dataset.gname] = inp.value.trim(); });
+    const ng = [];
+    w.querySelectorAll('[data-gw]').forEach(inp => { const old = inp.dataset.gw, name = renames[old] || old; ng.push({ name, w: num(inp.value) || 0 }); });
+    c.groups = ng.filter((g, i, a) => a.findIndex(x => x.name === g.name) === i);
+    Object.entries(renames).forEach(([o, n]) => { c.cols.forEach(k => { if (k.group === o) k.group = n; }); Object.keys(c.meta).forEach(id => { if ((c.meta[id] || {}).group === o) c.meta[id].group = n; }); cols.filter(k => k.kind === 'exam' && (k.group || '') === o).forEach(k => { c.meta[k.id] = { ...(c.meta[k.id] || {}), group: n }; }); });
+    c.max = num($('#gbMax').value) ?? 5; c.pass = num($('#gbPass').value) ?? 3; c.decimals = +$('#gbDec').value;
+    await saveCourse(c); toast('Porcentajes guardados'); tabPlanilla(c);
+  };
+  $('#gbCsv').onclick = async () => exportCourseCsv(c, cols, await courseValues(c, cols));
+}
+async function addTable(c, text, group, date) {
+  const R = gradesFromTable(c, splitTable(text));
+  if (!R.cols.length) { toast('No encontré columnas con notas'); return; }
+  if (R.byOrder && !confirm(`No hay columna de N.º lista/documento: se asignarán en el orden de la lista (${c.students.length} estudiantes). ¿Seguir?`)) return;
+  let nNew = 0, nUpd = 0;
+  for (const k of R.cols) {
+    let col = c.cols.find(x => x.name.toLowerCase() === k.name.toLowerCase());
+    if (col && !confirm(`Ya existe la columna “${col.name}”. ¿Actualizar sus notas? (Cancelar = crear otra)`)) col = null;
+    if (!col) { col = { id: 'm' + uid(), name: k.name, date: date || new Date().toISOString().slice(0, 10), group }; c.cols.push(col); nNew++; } else nUpd++;
+    c.vals[col.id] = Object.assign(c.vals[col.id] || {}, k.vals);
+  }
+  await saveCourse(c);
+  toast(`${nNew} columna(s) nuevas, ${nUpd} actualizadas` + (R.unmatched.length ? ` · ${R.unmatched.length} filas sin estudiante` : ''), 4000);
+  if (R.unmatched.length) alert('Filas que no coinciden con ningún estudiante del curso:\n' + R.unmatched.slice(0, 30).join('\n'));
+  tabPlanilla(c);
+}
+$('#fGrades').addEventListener('change', async ev => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  const c = st.courses.find(x => x.id === st.courseId); if (!c) return;
+  await addTable(c, await f.text(), ($('#gbGroup') || {}).value || 'Sin grupo', '');
+});
+function editCol(c, k) {
+  const groups = [...new Set([...c.groups.map(g => g.name), ...courseCols(c).map(x => x.group || 'Sin grupo')])];
+  openBox(`<h2>${k.kind === 'exam' ? '📷 Examen escaneado' : 'Nota manual'}</h2>
+    ${k.kind === 'manual' ? `<div class="row"><label>Título <input type="text" id="ecName" value="${esc(k.name)}"></label><label>Fecha <input type="text" id="ecDate" value="${esc(k.date || '')}"></label></div>` : `<div class="mut">${esc(k.name)} ${esc(k.date || '')} — el título y la fecha vienen del examen. Para quitarlo de la planilla, desasígnale el curso en 🗂️ Exámenes.</div>`}
+    <div class="row"><label>Grupo <input type="text" id="ecGroup" list="ecGroups" value="${esc(k.group || '')}"></label></div><datalist id="ecGroups">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+    <div class="row"><button class="b" id="ecOk">Guardar</button><button class="b s" id="ecCancel">Cancelar</button>${k.kind === 'manual' ? '<button class="b w" id="ecDel">Eliminar columna</button>' : ''}</div>`);
+  $('#ecCancel').onclick = closeBox;
+  $('#ecOk').onclick = async () => {
+    const g = $('#ecGroup').value.trim() || 'Sin grupo';
+    if (k.kind === 'exam') c.meta[k.id] = { ...(c.meta[k.id] || {}), group: g };
+    else { const m = c.cols.find(x => x.id === k.id); m.name = $('#ecName').value.trim() || m.name; m.date = $('#ecDate').value.trim(); m.group = g; }
+    await saveCourse(c); closeBox(); tabPlanilla(c);
+  };
+  if ($('#ecDel')) $('#ecDel').onclick = async () => { if (!confirm(`¿Eliminar la columna “${k.name}” y sus notas?`)) return; c.cols = c.cols.filter(x => x.id !== k.id); delete c.vals[k.id]; await saveCourse(c); closeBox(); tabPlanilla(c); };
+}
+function exportCourseCsv(c, cols, vals) {
+  const D = c.decimals, f = x => x == null ? '' : fmt(x, D);
+  const rows = [['N_lista', 'Documento', 'Apellidos', 'Nombres', 'Correo', ...cols.map(k => k.name + (k.date ? ' (' + k.date + ')' : '')), 'Acumulada', ...(c.groups.some(g => +g.w) ? ['Lleva'] : [])]];
+  c.students.forEach(p => { const S = summaryOf(c, cols, vals, p.lista); rows.push([p.lista, p.documento, p.apellidos, p.nombres, p.correo, ...cols.map(k => f(vals[k.id][p.lista])), f(S.acum), ...(c.groups.some(g => +g.w) ? [f(S.lleva)] : [])]); });
+  downloadCSV(`Planilla_${c.name.replace(/[^\wáéíóúñÁÉÍÓÚÑ\-]+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`, rows);
+}
+
+/* ---------- LISTA ---------- */
+function tabLista(c) {
+  const w = $('#ctab');
+  w.innerHTML = `<div class="card"><h2>Estudiantes (${c.students.length})</h2>
+      <div class="tscroll"><table class="t"><tr><th>N.º</th><th>Apellidos</th><th>Nombres</th><th>Documento</th><th>Correo</th><th></th></tr>
+      ${c.students.map(p => `<tr><td>${p.lista}</td><td>${esc(p.apellidos)}</td><td>${esc(p.nombres)}</td><td>${esc(p.documento)}</td><td>${esc(p.correo)}</td><td><button class="b w sm" data-sdel="${p.lista}" title="Retirar">✕</button></td></tr>`).join('')}</table></div></div>
+    <div class="card"><h2>Actualizar la lista</h2>
+      <div class="mut">Pega la lista nueva (o ábrela desde un archivo). Se cruza por documento o n.º de lista: los nuevos se agregan, los existentes se actualizan y sus notas se conservan.</div>
+      <textarea id="lstPaste"></textarea>
+      <div class="row"><label class="chk"><input type="checkbox" id="lstRemove"> Retirar a quienes no estén en la lista nueva (cancelaciones)</label></div>
+      <div class="row"><button class="b sm" id="lstGo">Actualizar</button><button class="b s sm" onclick="$('#fRoster').click()">Desde archivo…</button><button class="b s sm" id="lstCsv">⬇ Lista CSV</button></div></div>
+    <div class="card"><h2>Curso</h2><div class="row"><label>Nombre del curso <input type="text" id="lstName" value="${esc(c.name)}"></label></div>
+      <div class="row"><button class="b s sm" id="lstRen">Renombrar</button><button class="b s sm" id="lstBak">💾 Respaldo del curso (.json)</button></div>
+      <div class="mut">El respaldo del curso guarda lista, notas manuales, porcentajes y claves del portal. Para pasarlo a otro equipo: 👥 Cursos → “Cargar respaldo de curso”. Las hojas escaneadas van en el respaldo de cada examen (🗂️ Exámenes).</div></div>`;
+  w.querySelectorAll('[data-sdel]').forEach(b => b.onclick = async () => { const p = c.students.find(x => x.lista === b.dataset.sdel); if (!confirm(`¿Retirar a ${p.lista} ${studentName(p)} del curso? (sus notas manuales se conservan por si vuelve)`)) return; c.students = c.students.filter(x => x !== p); await saveCourse(c); await loadAll(); tabLista(c); });
+  $('#lstGo').onclick = async () => {
+    const nu = parseRoster($('#lstPaste').value); if (!nu.length) { toast('Pega la lista'); return; }
+    let add = 0, upd = 0;
+    nu.forEach(n => { const o = c.students.find(p => (n.documento && normDoc(p.documento) === normDoc(n.documento)) || p.lista === n.lista); if (o) { Object.assign(o, Object.fromEntries(Object.entries(n).filter(([, v]) => v))); upd++; } else { c.students.push(n); add++; } });
+    let rem = 0;
+    if ($('#lstRemove').checked) { const keep = c.students.filter(p => nu.some(n => (n.documento && normDoc(n.documento) === normDoc(p.documento)) || n.lista === p.lista)); rem = c.students.length - keep.length; c.students = keep; }
+    c.students.sort((a, b) => a.lista.localeCompare(b.lista));
+    await saveCourse(c); await loadAll(); toast(`${add} nuevos · ${upd} actualizados${rem ? ' · ' + rem + ' retirados' : ''}`); tabLista(c);
+  };
+  $('#lstCsv').onclick = () => downloadCSV(`Lista_${c.name.replace(/[^\wáéíóúñÁÉÍÓÚÑ\-]+/g, '_')}.csv`, [['N_lista', 'Apellidos', 'Nombres', 'Documento', 'Correo', 'Plan'], ...c.students.map(p => [p.lista, p.apellidos, p.nombres, p.documento, p.correo, p.plan || ''])]);
+  $('#lstRen').onclick = async () => { c.name = $('#lstName').value.trim() || c.name; await saveCourse(c); await loadAll(); vCourse(); };
+  $('#lstBak').onclick = () => backupCourse(c);
+}
+
+/* ---------- PORTAL WEB DE NOTAS (cifrado; los estudiantes entran con documento + clave) ---------- */
+const PORTAL_ITER = 120000;
+const b64e = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const hex = u8 => [...u8].map(x => x.toString(16).padStart(2, '0')).join('');
+async function portalDerive(doc, clave, saltB64, iter) {
+  const pw = normDoc(doc) + '|' + String(clave || '').toUpperCase().replace(/\s/g, '');
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const salt = Uint8Array.from(atob(saltB64), ch => ch.charCodeAt(0));
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, base, 384));
+  return { id: hex(bits.subarray(0, 16)), key: await crypto.subtle.importKey('raw', bits.subarray(16, 48), 'AES-GCM', false, ['encrypt', 'decrypt']) };
+}
+const CLAVE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newClave = () => { const r = crypto.getRandomValues(new Uint8Array(6)); return [...r].map(x => CLAVE_ABC[x % CLAVE_ABC.length]).join(''); };
+const portalCfg = () => { try { return JSON.parse(localStorage.getItem('cal_portal') || '{}'); } catch (e) { return {}; } };
+const savePortalCfg = p => localStorage.setItem('cal_portal', JSON.stringify(p));
+const portalFile = c => 'datos/' + (c.portal.fileId || (c.portal.fileId = Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join(''))) + '.json';
+
+function tabPortal(c) {
+  const w = $('#ctab'), P = portalCfg(), pt = c.portal, needClave = pt.mode !== 'doc';
+  const missing = c.students.filter(p => !pt.claves[p.lista]).length, noDoc = c.students.filter(p => !normDoc(p.documento)).length;
+  w.innerHTML = `
+    <div class="card"><h2>¿Cómo funciona?</h2>
+      <div class="mut">Las notas de este curso se publican en tu página de notas (GitHub Pages). Cada estudiante ve <b>solo lo suyo</b> entrando con su número de documento${needClave ? ' y su clave personal' : ''}. Las notas se publican cifradas: el archivo público no tiene nombres ni notas legibles. No depende de Google; si tu correo falla, la página sigue arriba.</div>
+      ${P.url ? `<div class="row"><span class="pill b">Página: ${esc(P.url)}</span></div>` : '<div class="row"><span class="pill y">Falta configurar la página (abajo, “Configuración de publicación”).</span></div>'}
+      ${pt.published ? `<div class="mut">Última publicación: ${esc(pt.published.slice(0, 16).replace('T', ' '))}</div>` : ''}</div>
+    <div class="card"><h2>Acceso de los estudiantes</h2>
+      <div class="row"><label>Entran con <select id="ptMode"><option value="clave" ${needClave ? 'selected' : ''}>Documento + clave personal (recomendado)</option><option value="doc" ${!needClave ? 'selected' : ''}>Solo número de documento</option></select></label></div>
+      ${!needClave ? '<div class="mut">⚠ Solo con el documento, cualquiera que conozca el documento de otro puede ver sus notas.</div>' : ''}
+      ${noDoc ? `<div class="pill r">${noDoc} estudiante(s) sin documento en la lista: no podrán entrar.</div>` : ''}
+      ${needClave ? `<div class="row"><button class="b sm" id="ptGen" ${missing ? '' : 'disabled'}>🔑 Generar claves faltantes (${missing})</button><button class="b s sm" id="ptCsv">⬇ Claves CSV (para enviarlas por correo)</button></div>
+      <details><summary>Ver claves</summary><table class="t"><tr><th>N.º</th><th>Estudiante</th><th>Documento</th><th>Clave</th><th></th></tr>${c.students.map(p => `<tr><td>${p.lista}</td><td>${esc(studentName(p))}</td><td>${esc(p.documento)}</td><td><code>${pt.claves[p.lista] || '—'}</code></td><td><button class="b s sm" data-newk="${p.lista}">nueva</button></td></tr>`).join('')}</table></details>
+      <div class="mut">Envía a cada estudiante solo su clave (el CSV sirve para tu combinación de correspondencia o para Memphis → ✉️ resúmenes). Si un estudiante la pierde, toca “nueva” y vuelve a publicar.</div>` : ''}
+      <div class="row"><label>Mensaje que verán los estudiantes (opcional) <input type="text" id="ptNote" value="${esc(pt.note || '')}" placeholder="Ej.: Las notas de informes se actualizan cada viernes."></label></div></div>
+    <div class="card"><h2>Publicar</h2>
+      <div class="row"><button class="b" id="ptPub">🌐 Publicar notas ahora</button><button class="b s sm" id="ptDl">⬇ Descargar archivos (para subirlos a mano)</button></div>
+      <div class="mut">Se publica la planilla completa (exámenes escaneados + notas manuales + acumulada). Vuelve a publicar cada vez que cambien las notas. GitHub tarda 1–2 minutos en mostrar la versión nueva.</div><div id="ptLog" class="mut"></div></div>
+    <div class="card"><details ${P.token ? '' : 'open'}><summary><b>Configuración de publicación</b> (una vez por equipo)</summary>
+      <div class="row"><label>Usuario de GitHub <input type="text" id="ptOwner" value="${esc(P.owner || '')}" placeholder="tu-usuario"></label><label>Repositorio de notas <input type="text" id="ptRepo" value="${esc(P.repo || 'notas')}"></label></div>
+      <div class="row"><label>Token de GitHub (solo para ese repositorio) <input type="text" id="ptToken" value="${P.token ? '••••••••' + P.token.slice(-4) : ''}" placeholder="github_pat_…" autocomplete="off"></label></div>
+      <div class="mut">El token queda guardado solo en este equipo (no va en los respaldos). Créalo en GitHub → Settings → Developer settings → Fine-grained tokens, con acceso solo al repositorio de notas y permiso “Contents: Read and write”.</div>
+      <div class="row"><button class="b s sm" id="ptSave">Guardar configuración</button><button class="b w sm" id="ptForget">Olvidar token</button></div></details></div>`;
+  const save = async () => { pt.mode = $('#ptMode').value; pt.note = $('#ptNote').value; await saveCourse(c); };
+  $('#ptMode').onchange = async () => { await save(); tabPortal(c); };
+  $('#ptNote').onchange = save;
+  if ($('#ptGen')) $('#ptGen').onclick = async () => { c.students.forEach(p => { if (!pt.claves[p.lista]) pt.claves[p.lista] = newClave(); }); await saveCourse(c); toast('Claves generadas'); tabPortal(c); };
+  w.querySelectorAll('[data-newk]').forEach(b => b.onclick = async () => { if (!confirm('¿Generar una clave nueva? La anterior deja de servir cuando publiques.')) return; pt.claves[b.dataset.newk] = newClave(); await saveCourse(c); tabPortal(c); });
+  if ($('#ptCsv')) $('#ptCsv').onclick = () => downloadCSV(`Claves_portal_${c.name.replace(/[^\wáéíóúñÁÉÍÓÚÑ\-]+/g, '_')}.csv`, [['N_lista', 'Apellidos', 'Nombres', 'Documento', 'Correo', 'Clave', 'Pagina'], ...c.students.map(p => [p.lista, p.apellidos, p.nombres, p.documento, p.correo, pt.claves[p.lista] || '', P.url || ''])]);
+  $('#ptSave').onclick = () => {
+    const Q = portalCfg(); Q.owner = $('#ptOwner').value.trim(); Q.repo = $('#ptRepo').value.trim() || 'notas';
+    const tk = $('#ptToken').value.trim(); if (tk && !tk.startsWith('••')) Q.token = tk;
+    Q.url = Q.owner ? `https://${Q.owner.toLowerCase()}.github.io/${Q.repo}/` : '';
+    savePortalCfg(Q); toast('Configuración guardada'); tabPortal(c);
+  };
+  $('#ptForget').onclick = () => { const Q = portalCfg(); delete Q.token; savePortalCfg(Q); tabPortal(c); };
+  $('#ptDl').onclick = async () => { await save(); const F = await buildPortalFiles(c); if (!F) return; const enc = new TextEncoder(); download('notas_para_subir.zip', makeZip(F.map(f => ({ name: f.path, data: typeof f.data === 'string' ? enc.encode(f.data) : f.data })))); toast('Sube el contenido del .zip a tu repositorio de notas'); };
+  $('#ptPub').onclick = async () => {
+    await save(); const Q = portalCfg(), log = $('#ptLog');
+    if (!Q.owner || !Q.token) { toast('Completa la configuración de publicación'); return; }
+    $('#ptPub').disabled = true;
+    try {
+      log.textContent = 'Cifrando las notas…'; const F = await buildPortalFiles(c); if (!F) return;
+      for (const f of F) { log.textContent = 'Subiendo ' + f.path + '…'; await ghPut(Q, f.path, f.data, `Notas: ${c.name}`); }
+      c.portal.published = new Date().toISOString(); await saveCourse(c);
+      log.innerHTML = `✓ Publicado. Los estudiantes entran en <a href="${esc(Q.url)}" target="_blank" rel="noopener">${esc(Q.url)}</a> (1–2 min).`;
+    } catch (e) { log.textContent = '✗ ' + e.message; }
+    finally { $('#ptPub').disabled = false; }
+  };
+}
+async function buildPortalFiles(c) {
+  const pt = c.portal, needClave = pt.mode !== 'doc';
+  if (needClave && c.students.some(p => !pt.claves[p.lista])) { toast('Primero genera las claves faltantes'); return null; }
+  if (!pt.salt) pt.salt = b64e(crypto.getRandomValues(new Uint8Array(16)));
+  const file = portalFile(c);
+  const cols = courseCols(c), vals = await courseValues(c, cols), act = new Date().toISOString();
+  const recs = {};
+  for (const p of c.students) {
+    if (!normDoc(p.documento)) continue;
+    const S = summaryOf(c, cols, vals, p.lista);
+    const rec = { nom: studentName(p), lista: p.lista, curso: c.name, act, nota: pt.note || '', max: c.max, pass: c.pass, dec: c.decimals,
+      cols: cols.map(k => ({ n: k.name, f: k.date || '', g: k.group || '', v: vals[k.id][p.lista] ?? null })),
+      grupos: c.groups.filter(g => +g.w).map(g => ({ n: g.name, w: +g.w, avg: (S.grupos.find(x => x.n === g.name) || {}).avg ?? null })),
+      acum: S.acum, lleva: S.lleva };
+    const { id, key } = await portalDerive(p.documento, needClave ? pt.claves[p.lista] : '', pt.salt, PORTAL_ITER);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(rec))));
+    recs[id] = b64e(iv) + '.' + b64e(ct);
+  }
+  await saveCourse(c);
+  const course = { v: 1, curso: c.name, act, salt: pt.salt, iter: PORTAL_ITER, mode: pt.mode || 'clave', recs };
+  const index = st.courses.filter(x => x.portal && x.portal.fileId && (x.id === c.id || x.portal.published)).map(x => ({ curso: x.name, file: portalFile(x), mode: x.portal.mode || 'clave' }));
+  let page = ''; try { page = await (await fetch('portal.html', { cache: 'no-store' })).text(); } catch (e) {}
+  const F = [{ path: file, data: JSON.stringify(course) }, { path: 'datos/cursos.json', data: JSON.stringify({ v: 1, cursos: index }) }];
+  if (page) F.push({ path: 'index.html', data: page });
+  return F;
+}
+async function ghPut(Q, path, data, message) {
+  const url = `https://api.github.com/repos/${encodeURIComponent(Q.owner)}/${encodeURIComponent(Q.repo)}/contents/${path}`;
+  const H = { Authorization: 'Bearer ' + Q.token, Accept: 'application/vnd.github+json' };
+  const content = b64e(typeof data === 'string' ? new TextEncoder().encode(data) : data);
+  let sha;
+  const g = await fetch(url, { headers: H, cache: 'no-store' });
+  if (g.status === 200) { const j = await g.json(); sha = j.sha; if ((j.content || '').replace(/\n/g, '') === content) return; }
+  else if (g.status === 401) throw new Error('El token no es válido o venció (créalo de nuevo).');
+  else if (g.status === 404) { const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(Q.owner)}/${encodeURIComponent(Q.repo)}`, { headers: H }); if (r.status === 404) throw new Error(`No encuentro el repositorio ${Q.owner}/${Q.repo} o el token no tiene acceso a él.`); }
+  const p = await fetch(url, { method: 'PUT', headers: H, body: JSON.stringify({ message, content, ...(sha ? { sha } : {}) }) });
+  if (!p.ok) { const j = await p.json().catch(() => ({})); throw new Error(`GitHub respondió ${p.status}: ${j.message || ''}${p.status === 403 ? ' (el token necesita permiso Contents: Read and write)' : ''}`); }
+}
+
+
+/* ---------------- EXPORTACIONES Y RESPALDO ---------------- */
+const fileBase = () => { const e = exam(); return ((e.pkg.title || 'Examen') + '_' + (e.pkg.date || e.examId)).replace(/[^\wáéíóúñÁÉÍÓÚÑ\-]+/g, '_'); };
+const csvCell = v => { const t = String(v ?? ''); return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+function csvText(rows) { return '﻿' + rows.map(r => r.map(csvCell).join(';')).join('\r\n'); }   // ; y BOM: abre bien en Excel en español
+function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function downloadCSV(name, rows) { download(name, new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' })); }
+function gradeRows(e = exam(), scans = st.scans) {
+  const c = course(e), rows = [['N_lista', 'Apellidos', 'Nombres', 'Documento', 'Correo', 'Forma', 'Codigo_forma', 'Correctas', 'Total', 'Nota', 'Avisos', 'Revisada']];
+  const seen = new Set();
+  const list = c ? c.students : [];
+  const push = (p, s) => {
+    if (!s) { rows.push([p.lista, p.apellidos, p.nombres, p.documento, p.correo, '', '', '', '', '', 'sin hoja', '']); return; }
+    const g = gradeScan(e, s), f = e.pkg.forms.find(x => x.index === s.formIdx) || {};
+    rows.push([s.studentId, p ? p.apellidos : '', p ? p.nombres : '', p ? p.documento : '', p ? p.correo : '', f.name || '', f.code || '', g.ok, g.tot, String(g.grade).replace('.', ','), blocking(alertsOf(s, e, scans)).map(a => a.txt).join(' | '), s.reviewed ? 'sí' : 'no']);
+  };
+  list.forEach(p => { const ss = scans.filter(s => s.studentId === p.lista); if (!ss.length) push(p, null); ss.forEach(s => { seen.add(s.id); push(p, s); }); });
+  scans.filter(s => !seen.has(s.id)).forEach(s => push(null, s));
+  return rows;
+}
+function exportGrades() { downloadCSV(`Notas_${fileBase()}.csv`, gradeRows()); }
+function exportDetail() {
+  const e = exam(), Q = e.pkg.sheet.plan.Q, rows = [['N_lista', 'Forma', ...Array.from({ length: Q }, (_, i) => 'P' + (i + 1)), ...Array.from({ length: Q }, (_, i) => 'Clave_P' + (i + 1))]];
+  st.scans.forEach(s => { const f = e.pkg.forms.find(x => x.index === s.formIdx); rows.push([s.studentId, f ? f.name : '', ...s.items.map(it => it.marked.join('') || '-'), ...(f ? f.items.map(it => keyOf(e, it).join('')) : [])]); });
+  downloadCSV(`Respuestas_${fileBase()}.csv`, rows);
+}
+/* ZIP mínimo (sin compresión) */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function makeZip(files) { // [{name, data:Uint8Array}]
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  for (const f of files) {
+    const nm = enc.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, sz, true); h.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(h.buffer), nm, f.data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, sz, true); c.setUint32(24, sz, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), nm); off += 30 + nm.length + sz;
+  }
+  const csz = central.reduce((s, p) => s + p.length, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, csz, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+function readZip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder(); let e = buf.byteLength - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('ZIP inválido');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = {};
+  for (let i = 0; i < n; i++) {
+    const meth = dv.getUint16(p + 10, true), sz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+    if (meth !== 0) throw new Error('El ZIP fue recomprimido; usa el respaldo original de la app');
+    const ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    out[name] = u8.slice(ds, ds + sz); p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+async function exportZip() {
+  const e = exam(), enc = new TextEncoder(), files = [];
+  const c = course(e);
+  files.push({ name: 'datos.json', data: enc.encode(JSON.stringify({ type: 'calificador-jmv/respaldo', version: 1, saved: new Date().toISOString(), exam: e, course: c || null, scans: st.scans })) });
+  files.push({ name: 'notas.csv', data: enc.encode(csvText(gradeRows())) });
+  for (const s of st.scans) {
+    const b = await DB.get('blobs', s.id); if (!b) continue;
+    const f = e.pkg.forms.find(x => x.index === s.formIdx) || {};
+    files.push({ name: `escaneos/${s.studentId.replace(/\W/g, '_')}_forma${f.name || s.formIdx}_${s.id}.jpg`, data: new Uint8Array(await b.arrayBuffer()) });
+  }
+  download(`Respaldo_${fileBase()}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.zip`, makeZip(files));
+  localStorage.setItem('cal_lastbackup_' + e.examId, new Date().toISOString());
+}
+async function exportAll() {
+  const enc = new TextEncoder(), files = [], scans = [];
+  for (const e of st.exams) scans.push(...await DB.byExam(e.examId));
+  files.push({ name: 'datos.json', data: enc.encode(JSON.stringify({ type: 'calificador-jmv/respaldo-total', version: 2, saved: new Date().toISOString(), exams: st.exams, courses: st.courses, scans })) });
+  for (const s of scans) { const b = await DB.get('blobs', s.id); if (b) files.push({ name: `escaneos/${s.examId}/${s.studentId.replace(/\W/g, '_')}_${s.id}.jpg`, data: new Uint8Array(await b.arrayBuffer()) }); }
+  download(`Respaldo_completo_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.zip`, makeZip(files));
+  localStorage.setItem('cal_lastbackup_all', new Date().toISOString());
+}
+async function importZip(buf) {
+  const z = readZip(buf), d = JSON.parse(new TextDecoder().decode(z['datos.json']));
+  if (d.type === 'calificador-jmv/respaldo-total') {
+    if (!confirm(`Respaldo completo del ${(d.saved || '').slice(0, 10)}: ${d.exams.length} exámenes, ${d.courses.length} cursos, ${d.scans.length} hojas. Lo que tenga el mismo identificador en este equipo se reemplaza. ¿Restaurar?`)) return;
+    for (const e of d.exams) await DB.put('exams', e);
+    for (const c of d.courses) await DB.put('courses', c);
+    for (const s of d.scans) { await DB.put('scans', s); const nm = Object.keys(z).find(k => k.endsWith('_' + s.id + '.jpg')); if (nm) await DB.put('blobs', new Blob([z[nm]], { type: 'image/jpeg' }), s.id); }
+    toast(`Restaurado: ${d.exams.length} exámenes, ${d.courses.length} cursos, ${d.scans.length} hojas`); return;
+  }
+  if (d.type !== 'calificador-jmv/respaldo') throw new Error('No es un respaldo del calificador');
+  await DB.put('exams', d.exam);
+  if (d.course) await DB.put('courses', d.course);
+  let n = 0;
+  for (const s of d.scans) {
+    await DB.put('scans', s); n++;
+    const nm = Object.keys(z).find(k => k.endsWith('_' + s.id + '.jpg'));
+    if (nm) await DB.put('blobs', new Blob([z[nm]], { type: 'image/jpeg' }), s.id);
+  }
+  st.examId = d.exam.examId; localStorage.setItem('cal_exam', st.examId);
+  toast(`Respaldo restaurado: ${n} hojas`);
+}
+
+/* ---------------- inicio ---------------- */
+(async () => {
+  await DB.open();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  await loadAll();
+  setView(st.exams.length ? 'scan' : 'exams');
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

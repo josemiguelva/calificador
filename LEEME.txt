@@ -1,0 +1,73 @@
+CALIFICADOR — generador de quices, escáner, planilla y portal de notas
+Desarrollado por JMV
+=====================================================================
+
+Archivos de la app: index.html  gen.html  portal.html  sw.js  manifest.webmanifest  icon-192.png  icon-512.png  LEEME.txt
+
+A. MONTAJE EN GITHUB (una sola vez, ~15 min)
+--------------------------------------------
+Se usan DOS repositorios públicos (GitHub Pages gratis exige repositorio público):
+  • calificador → la app (solo código; ningún dato tuyo ni de estudiantes).
+  • notas       → la página donde los estudiantes consultan (solo notas cifradas).
+Están separados para que el token con el que la app publica notas no pueda tocar la app.
+
+1. github.com → "+" → New repository → nombre: calificador → Public → marca "Add a README file" → Create.
+2. Repite: nombre: notas → Public → "Add a README file" → Create.
+3. En cada uno: Settings → Pages → Source "Deploy from a branch" → Branch main, carpeta / (root) → Save.
+4. Acceso para que Claude los actualice (como Memphis): github.com/settings/installations → la app de
+   Claude → Configure → Repository access: si está en "Only select repositories", agrega calificador y notas → Save.
+5. Avísale a Claude "listo": sube la app al repositorio y desde ahí cada versión nueva se publica sola.
+   (Si prefieres subirla tú: en calificador → Add file → Upload files → arrastra los 8 archivos → Commit.)
+6. La app queda en  https://TU-USUARIO.github.io/calificador/
+   y la página de notas en  https://TU-USUARIO.github.io/notas/
+
+B. TOKEN PARA PUBLICAR NOTAS (una vez por equipo desde el que publiques)
+------------------------------------------------------------------------
+1. github.com → foto → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
+2. Nombre: "notas calificador" · Expiration: 1 año · Repository access: Only select repositories → notas.
+3. Permissions → Repository permissions → Contents: Read and write. (Nada más.) → Generate token → cópialo.
+4. En la app: 👥 Cursos → abre un curso → 🌐 Portal de notas → Configuración de publicación:
+   usuario de GitHub, repositorio "notas", pega el token → Guardar.
+   El token queda solo en ese equipo; si lo pierdes o vence, creas otro. No sirve para nada más que el repositorio de notas.
+
+C. INSTALAR
+-----------
+- PC (Chrome/Edge/Brave): abre la dirección → ícono de instalar en la barra de direcciones.
+- Android: menú ⋮ → "Instalar app".   - iPhone/iPad: en Safari → Compartir → "Agregar a inicio".
+- Acepta el permiso de cámara la primera vez. Después funciona sin internet (salvo publicar notas).
+
+D. PASAR TU BANCO DE PREGUNTAS ACTUAL (una vez)
+-----------------------------------------------
+Generador viejo → "💾 Respaldo JSON" → en la app nueva: ✏️ Generar → Importar archivo(s) → ese .json.
+El banco vive en el navegador del PC (nunca se sube a GitHub). Descarga un 💾 Respaldo JSON de vez en cuando.
+
+E. USO
+------
+Preparar (PC):
+ 1. ✏️ Generar → banco → marca con 📌 las fijas → formas → "Generar formas" → Imprimir quices (Carta, márgenes Ninguno, 100 %, gráficos de fondo, doble cara).
+ 2. "➕ Cargar en el calificador" (mismo equipo) o "📦 Descargar paquete" (para el celular).
+Cursos (PC o celular):
+ 3. 👥 Cursos → Nuevo curso (pega la lista) → puedes tener todos los cursos que quieras.
+ 4. 🗂️ Exámenes → asigna cada examen a su curso.
+Calificar (celular):
+ 5. 📷 Escanear → pasa las hojas. 📋 Resultados → revisa avisos ⚠.
+Corregir una pregunta mal hecha (clave errada, dos respuestas válidas, pregunta confusa):
+ 6. 📊 Estadística o 🗂️ Exámenes → "Claves y correcciones" → la pregunta → ✏️ corregir: marca la(s) correcta(s) →
+    se aplica a TODAS las formas donde salió (cada una con su letra impresa) y se recalifica todo.
+    También puedes anularla o darla por buena a todos. Opcional: corregirla también en el banco.
+    Si la corriges en ✏️ Generar (banco), 🗂️ Exámenes avisa "Hay correcciones en el banco" → Aplicar.
+    Si la pregunta salió en otros exámenes cargados, la app ofrece corregirla allí también.
+Planilla y notas:
+ 7. 👥 Cursos → 📒 Planilla: los exámenes escaneados aparecen solos; agrega notas a mano, pegando columnas
+    desde Excel/Sheets o importando CSV; define grupos y porcentajes (Quices 50 %, Parciales 40 %…).
+ 8. ⬇ Planilla CSV → abre en Excel, Google Sheets (Importar, separador punto y coma) o Memphis (Cursos → importar planilla).
+Portal de notas para estudiantes:
+ 9. 🌐 Portal de notas → "Generar claves" → "⬇ Claves CSV" y envía a cada uno su clave (correo combinado o Memphis).
+10. "🌐 Publicar notas ahora" cada vez que cambien. Los estudiantes entran a .../notas/ con documento + clave.
+
+F. RESPALDOS
+------------
+- 🗂️ Exámenes → 💾 Respaldo completo (.zip): todos los exámenes, cursos, planillas y fotos. Se restaura con "📦 Paquete o respaldo".
+- 👥 Cursos → 💾 Respaldo del curso (.json): lista, notas manuales, porcentajes y claves. Se carga en otro equipo con "Cargar respaldo de curso".
+- Cada equipo guarda sus propios datos: los respaldos son el puente hasta que se active la sincronización con Dropbox.
+- No borres los "datos de sitio" del navegador sin un respaldo reciente.

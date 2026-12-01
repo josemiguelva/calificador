@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Generador · Calificador</title>
+<style>
+  :root { --fs: 9.5pt; --acc:#1f5fa8; --bd:#d5d9e0; --bg:#eef1f5; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Roboto, Arial, Helvetica, sans-serif; margin:0; background:var(--bg); color:#1b1f24; }
+  .app { max-width: 1100px; margin: 0 auto; padding: 18px 18px 10px; }
+  h1 { font-size: 20px; margin: 4px 0 2px; }
+  .sub { color:#5a6270; font-size:13px; margin:0 0 14px; }
+  .card { background:#fff; border:1px solid var(--bd); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 10px; color:var(--acc); display:flex; align-items:center; gap:8px; }
+  .card h2 .n { background:var(--acc); color:#fff; border-radius:50%; width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:10px; align-items:flex-end; }
+  .row > label { font-size:12.5px; color:#333; display:flex; flex-direction:column; gap:4px; flex:1 1 160px; }
+  .row > label.narrow { flex:0 1 120px; }
+  .row > label.chk { flex-direction:row; align-items:center; gap:6px; flex:0 1 auto; }
+  input[type=text], input[type=number], select { font-size:13px; padding:6px 8px; border:1px solid #b9c0cb; border-radius:6px; width:100%; background:#fff; }
+  textarea { width:100%; height:170px; font-family: ui-monospace, Consolas, monospace; font-size:12px; padding:8px; border:1px solid #b9c0cb; border-radius:6px; }
+  button { font-size:13px; padding:7px 13px; border:1px solid #1b1f24; border-radius:6px; background:#1b1f24; color:#fff; cursor:pointer; margin:2px 4px 2px 0; }
+  button.sec { background:#fff; color:#1b1f24; }
+  button.acc { background:var(--acc); border-color:var(--acc); }
+  button.warn { background:#fff; color:#b42318; border-color:#b42318; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .hint { font-size:11.5px; color:#6b7280; line-height:1.4; }
+  .status { font-size:12.5px; color:#333; margin-top:8px; white-space:pre-line; background:#f6f8fa; border-radius:6px; padding:8px 10px; display:none; }
+  .status.show { display:block; }
+  .status.err { background:#fdecea; color:#8a1c12; }
+  code { background:#f1f3f6; padding:1px 4px; border-radius:3px; font-size:11.5px; }
+  details summary { cursor:pointer; font-size:12.5px; color:var(--acc); margin:4px 0; }
+
+  /* Banco */
+  .bank-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:10px 0 6px; }
+  .bank-stats { font-size:13px; }
+  .bank-stats b { color:var(--acc); }
+  .bank { max-height:430px; overflow-y:auto; border:1px solid var(--bd); border-radius:8px; }
+  .bq { padding:8px 10px; border-bottom:1px solid #eceff3; font-size:12.5px; display:grid; grid-template-columns: 32px 1fr auto; gap:8px; }
+  .bq:last-child { border-bottom:none; }
+  .bq.fixed { background:#fff8e6; }
+  .bq .num { color:#8a93a0; font-weight:600; }
+  .bq .stem { font-weight:600; margin-bottom:3px; }
+  .bq .alt { cursor:pointer; padding:1px 4px; border-radius:4px; display:inline-block; margin:1px 8px 1px 0; }
+  .bq .alt:hover { background:#e8f0fb; }
+  .bq .alt.ok { background:#dff3e4; color:#0d6b2c; font-weight:600; }
+  .bq .tools { display:flex; flex-direction:column; gap:3px; align-items:flex-end; }
+  .bq .tools button { font-size:11px; padding:3px 7px; margin:0; }
+  .pin { font-size:11px; display:flex; align-items:center; gap:4px; white-space:nowrap; }
+  .badge { font-size:10.5px; padding:1px 6px; border-radius:8px; background:#fde8e8; color:#9b1c1c; margin-left:6px; }
+  .badge.y { background:#fff2cc; color:#7a5200; }
+
+  /* Calibración */
+  .sheet-thumb { max-height:150px; border:1px solid var(--bd); border-radius:4px; }
+
+  /* ===== Páginas imprimibles ===== */
+  #output { display:flex; flex-direction:column; align-items:center; gap:22px; padding: 10px 0 60px; }
+  .page {
+    width: 8.5in; height: 11in; background:#fff; padding: 1cm; position: relative;
+    box-shadow: 0 0 0 1px #ccc, 0 4px 14px rgba(0,0,0,.18); overflow:hidden;
+    font-family: Arial, Helvetica, sans-serif; color:#000;
+  }
+  .page .ph { display:flex; justify-content:space-between; align-items:baseline;
+    font-weight:700; font-size:10pt; height:16pt; margin-bottom:7pt; }
+  .page .ph .pn { font-weight:400; font-size:8.5pt; margin-left:10px; }
+  .qflow {
+    height: calc(11in - 2cm - 23pt);
+    column-count:2; column-gap:0.85cm; column-rule:1px solid #000; column-fill:auto;
+    overflow:hidden;
+  }
+  .own-wrap { display:flex; justify-content:center; }
+  .own-wrap svg, .full-wrap svg { display:block; }
+  .answer-sheet { width:100%; display:block; margin-bottom:0.3cm; break-inside: avoid; -webkit-column-break-inside: avoid; }
+  .qitem { font-size: var(--fs); line-height:1.3; padding-bottom:4pt; margin-bottom:4pt; border-bottom:1px solid #000;
+    break-inside: avoid-column; -webkit-column-break-inside: avoid; }
+  .qitem .stem { margin-bottom:1pt; }
+  .qitem .opt { padding-left:0.6em; text-indent:-0.6em; }
+  .full-wrap { height: calc(11in - 2cm - 23pt); display:flex; align-items:center; justify-content:center; }
+  .full-wrap img { max-width:100%; max-height:100%; object-fit:contain; }
+  .blank-page .note { color:#bbb; font-size:9pt; text-align:center; margin-top:45%; }
+  .keytable { border-collapse:collapse; font-size:8pt; margin-top:4pt; }
+  .keytable th, .keytable td { border:1px solid #888; padding:1pt 3pt; text-align:center; }
+  .keytable th { background:#eee; }
+
+  @media print {
+    body { background:#fff; }
+    .app, .no-print { display:none !important; }
+    #output { padding:0; gap:0; display:block; }
+    .page { box-shadow:none; margin:0; page-break-after: always; break-after: page; }
+    .page.last-printed { page-break-after: auto; break-after: auto; }
+    body.print-quiz .key-page { display:none !important; }
+    body.print-keys .quiz-page { display:none !important; }
+    .blank-page .note { display:none; }
+  }
+  @page { size: letter; margin: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Generador de quices y parciales</h1>
+  <p class="sub">Todo corre en tu navegador (sin servidor). El banco y la configuración se guardan en este navegador.</p>
+
+  <!-- ===================== 1. BANCO ===================== -->
+  <div class="card">
+    <h2><span class="n">1</span> Banco de preguntas</h2>
+    <div class="row">
+      <label>Importar archivo(s) (TXT, CSV, TSV, XML Moodle, JSON de respaldo)
+        <input type="file" id="bankFile" accept=".txt,.csv,.tsv,.xml,.moodlexml,.json" multiple>
+      </label>
+    </div>
+    <textarea id="bankInput" spellcheck="false" placeholder="1) ¿Qué grupo funcional es R-OH? [FIJA]
+A) Amino
+B) ##Hidroxilo
+C) Carboxilo
+D) Sulfhidrilo
+
+2) Si el pH baja de 5 a 4, la [H^{+}]...
+a) se duplica
+b) ##aumenta 10 veces
+c) Todas las anteriores"></textarea>
+    <div class="row" style="margin-top:8px;">
+      <div>
+        <button class="acc" id="addBtn">➕ Agregar al banco</button>
+        <button class="sec" id="exportBankBtn">💾 Respaldo JSON</button>
+        <button class="sec" id="exportBankXmlBtn">📤 Banco a Moodle XML</button>
+        <button class="warn" id="clearBankBtn">🗑️ Vaciar banco</button>
+      </div>
+    </div>
+    <details>
+      <summary>Formato de entrada y marcas especiales</summary>
+      <div class="hint">
+        • Pregunta numerada (<code>1)</code>, <code>1.</code>, <code>(1)</code>, <code>I)</code>, <code>Pregunta 1:</code>…) y alternativas <code>A)</code>–<code>J)</code> o <code>a)</code>–<code>j)</code>.<br>
+        • Respuesta correcta: anteponer <code>##</code> a la alternativa. Puede haber <b>varias correctas</b> (varias con <code>##</code>). En el banco: clic = única correcta; Ctrl/⌘+clic = agregar otra.<br>
+        • <code>[FIJA]</code> en el enunciado → la pregunta aparece en <b>todas</b> las formas (también con la casilla 📌 del banco).<br>
+        • Alternativas tipo “Todas/Ninguna de las anteriores”, “Ambas…”, “all/none of the above” se mantienen <b>siempre al final</b> al mezclar.<br>
+        • Formato en el texto: <code>H_{2}O</code> → subíndice, <code>H^{+}</code> → superíndice, <code>**negrita**</code>.<br>
+        • CSV: <code>Pregunta,Opcion_A,…,Respuesta_Correcta</code> (el exportado por el Gestor). XML: Moodle multichoice.
+      </div>
+    </details>
+
+    <div class="bank-head">
+      <div class="bank-stats" id="bankStats"></div>
+      <div>
+        <input type="text" id="bankFilter" placeholder="Filtrar…" style="width:180px;">
+        <button class="sec" id="unpinAllBtn">Quitar todas las 📌</button>
+      </div>
+    </div>
+    <div class="bank" id="bankList"></div>
+  </div>
+
+  <!-- ===================== 2. HOJA DE RESPUESTAS ===================== -->
+  <div class="card">
+    <h2><span class="n">2</span> Hoja de respuestas escaneable</h2>
+    <div class="row">
+      <label style="flex:0 0 auto;"><img id="sheetThumb" class="sheet-thumb" alt="Hoja"></label>
+      <div style="flex:1 1 300px;">
+        <div class="row">
+          <label>Ubicación de la hoja en el PDF
+            <select id="sheetPlacement">
+              <option value="auto">Automática (quiz: en media columna; parcial: página completa)</option>
+              <option value="column">Arriba de la 1.ª columna (quiz, 2 quices por hoja a doble cara)</option>
+              <option value="page">Página completa al inicio (parcial, burbujas grandes)</option>
+            </select>
+          </label>
+        </div>
+        <div class="hint" id="calibStatus"></div>
+        <div class="hint">La hoja se dibuja sola según el n.º de preguntas por forma. Cada forma lleva impreso su código (examen + forma): el escáner la reconoce sin que el estudiante marque nada. El estudiante solo rellena su n.º de lista (3 dígitos).</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 3. CONFIGURACIÓN ===================== -->
+  <div class="card">
+    <h2><span class="n">3</span> Formas a generar</h2>
+    <div class="row">
+      <label>Título <input type="text" id="tituloInput" value="Quiz 1"></label>
+      <label class="narrow">Fecha <input type="text" id="fechaInput" value=""></label>
+      <label class="narrow">N.º de formas <input type="number" id="numForms" min="1" max="200" value="5"></label>
+      <label class="narrow">Preguntas por forma <input type="number" id="qPerForm" min="1" value="12"></label>
+    </div>
+    <div class="row">
+      <label>Códigos de versión impresos (uno por forma, en orden; vacío = sin etiqueta)
+        <input type="text" id="versionCodes" placeholder="ej: 12, 45, 78, 23, 91">
+      </label>
+      <label class="narrow">&nbsp;<button class="sec" type="button" id="randCodesBtn">🎲 Códigos al azar</button></label>
+      <label class="narrow">Semilla (reproducible)
+        <input type="text" id="seedInput" placeholder="vacío = nueva">
+      </label>
+      <label class="narrow">&nbsp;<button class="sec" type="button" id="newSeedBtn">🎲 Nueva semilla</button></label>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="gapsChk" checked> Repartir alternativas en todas las letras de la hoja (con huecos, p. ej. B y D)</label>
+      <label class="chk"><input type="checkbox" id="duplexChk" checked> Doble cara: si una forma ocupa 3, 5… páginas, añadir página en blanco</label>
+    </div>
+    <div class="row">
+      <label class="narrow">Perfil de letra
+        <select id="profileSel">
+          <option value="">— elegir —</option>
+          <option value="quiz">Quiz (7–10 pt)</option>
+          <option value="parcial">Parcial (9–11.5 pt)</option>
+        </select>
+      </label>
+      <label class="narrow">Fuente máx. (pt) <input type="number" id="fsMax" value="10" step="0.25" min="6" max="14"></label>
+      <label class="narrow">Fuente mín. (pt) <input type="number" id="fsMin" value="7" step="0.25" min="5" max="12"></label>
+      <div class="hint" style="flex:1 1 300px;">La fuente se ajusta sola: se busca el <b>mínimo de páginas</b> que permite la fuente mínima y luego la fuente más grande que cabe en ese número de páginas. Si prefieres 2 páginas legibles en vez de 1 apretada, sube la fuente mínima.</div>
+    </div>
+    <div>
+      <button class="acc" id="genBtn">🎲 Generar formas y vista previa</button>
+      <button class="sec" id="loadTxtBtn" type="button">📄 Usar formas ya hechas (TXT del Gestor)…</button>
+      <input type="file" id="loadTxtFile" accept=".txt" style="display:none;">
+    </div>
+    <div class="status" id="genStatus"></div>
+  </div>
+
+  <!-- ===================== 4. IMPRIMIR / EXPORTAR ===================== -->
+  <div class="card">
+    <h2><span class="n">4</span> Imprimir (Guardar como PDF, tamaño Carta, márgenes: ninguno) y exportar</h2>
+    <div>
+      <button class="acc" id="printQuizBtn" disabled>🖨️ Imprimir quices</button>
+      <button class="acc" id="printKeysBtn" disabled>🖨️ Imprimir claves (hojas rellenas + tabla)</button>
+    </div>
+    <div style="margin-top:8px;">
+      <button class="sec" id="dlTxtBtn" disabled>📦 Todas las formas TXT</button>
+      <button class="sec" id="dlAnsBtn" disabled>📋 Claves CSV (forma × pregunta)</button>
+      <button class="sec" id="dlConsBtn" disabled>📊 CSV consolidado (pregunta × forma)</button>
+      <button class="sec" id="dlXmlBtn" disabled>📤 Formas a Moodle XML</button>
+    </div>
+    <div style="margin-top:8px;">
+      <button class="acc" id="sendCalBtn" disabled>➕ Cargar en el calificador</button>
+      <button class="sec" id="dlPkgBtn" disabled>📦 Descargar paquete (.json) para otro dispositivo</button>
+      <div class="hint">“Cargar en el calificador” deja el examen listo en este mismo dispositivo (pestaña 📷 Escanear). Para escanear con el celular, descarga el paquete y ábrelo allá en 🗂️ Exámenes (pronto se hará solo vía Dropbox). El paquete contiene las claves de todas las formas, el vínculo de cada pregunta con el banco (para estadísticas) y la geometría de la hoja.</div>
+    </div>
+    <div class="hint" style="margin-top:6px;">En el diálogo de impresión: destino “Guardar como PDF”, tamaño Carta, márgenes “Ninguno”, escala 100 %, y activa “Gráficos de fondo”.</div>
+    <div class="status" id="outStatus"></div>
+  </div>
+</div>
+
+<div id="output"></div>
+
+<script>
+/* =========================================================
+   CONSTANTES Y ESTADO
+   ========================================================= */
+const OWN_NAME = 'Hoja propia escaneable';
+const LETTERS = 'ABCDEFGHIJ'.split('');
+const BANK_KEY = 'quizfusion_bank_v1';
+const CFG_KEY = 'quizfusion_cfg_v2';
+
+let bank = [];            // {id, question, alternatives:[{letter,text}], correctAnswer, fixed}
+let forms = [];           // {name, code, questions:[{id, question, alternatives, correctAnswer}]}
+const sheet = { id: 'own', own: true, name: OWN_NAME };
+
+const $ = id => document.getElementById(id);
+
+/* =========================================================
+   UTILIDADES
+   ========================================================= */
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function rich(s) {
+  return esc(s)
+    .replace(/_\{([^}]*)\}/g, '<sub>$1</sub>')
+    .replace(/\^\{([^}]*)\}/g, '<sup>$1</sup>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+}
+function plain(s) { return String(s ?? '').replace(/_\{([^}]*)\}/g, '$1').replace(/\^\{([^}]*)\}/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1'); }
+function csvCell(s) { const t = String(s ?? ''); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
+function xmlEsc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'); }
+function uid() { return 'q_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8); }
+function formName(i) { let n = i, s = ''; do { s = String.fromCharCode(65 + (n % 26)) + s; n = Math.floor(n / 26) - 1; } while (n >= 0); return s; }
+function download(name, content, mime, bom) {
+  const blob = new Blob([(bom ? '﻿' : '') + content], { type: mime });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+function setStatus(el, msg, isErr) { el.textContent = msg; el.classList.toggle('show', !!msg); el.classList.toggle('err', !!isErr); }
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+/* RNG con semilla (reproducible) */
+function hashSeed(str) {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return (h ^= h >>> 16) >>> 0;
+}
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function randomSeedStr() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0].toString(36).toUpperCase(); }
+function shuffle(arr, rng) { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+/* =========================================================
+   PERSISTENCIA
+   ========================================================= */
+function saveBank() { try { localStorage.setItem(BANK_KEY, JSON.stringify(bank)); } catch (e) {} }
+function loadBank() {
+  try { const r = localStorage.getItem(BANK_KEY); if (r) bank = JSON.parse(r).map(normQ).filter(Boolean); } catch (e) {}
+}
+const CFG_FIELDS = ['tituloInput','fechaInput','numForms','qPerForm','versionCodes','fsMax','fsMin','sheetPlacement','profileSel'];
+const CFG_CHECKS = ['gapsChk','duplexChk'];
+function saveCfg() {
+  const c = {}; CFG_FIELDS.forEach(f => c[f] = $(f).value); CFG_CHECKS.forEach(f => c[f] = $(f).checked);
+  try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {}
+}
+function loadCfg() {
+  try { const c = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); if (!c) return;
+    CFG_FIELDS.forEach(f => { if (c[f] !== undefined) $(f).value = c[f]; });
+    CFG_CHECKS.forEach(f => { if (c[f] !== undefined) $(f).checked = c[f]; });
+  } catch (e) {}
+}
+function saveSheet() {}
+function loadSheet() {}
+
+/* =========================================================
+   PARSERS (del Gestor, ampliados)
+   ========================================================= */
+function normQ(q) {
+  if (!q || !q.question || !Array.isArray(q.alternatives)) return null;
+  const alts = q.alternatives.filter(a => a && String(a.text || '').trim());
+  if (!alts.length) return null;
+  const cl = Array.isArray(q.corrects) && q.corrects.length ? q.corrects : (q.correctAnswer ? [q.correctAnswer] : []);
+  const cTexts = cl.map(L => { const a = q.alternatives.find(x => x && x.letter === L); return a ? String(a.text).trim() : null; }).filter(x => x != null);
+  const remapped = alts.map((a, i) => ({ letter: LETTERS[i], text: String(a.text).trim() }));
+  const corrects = remapped.filter(a => cTexts.includes(a.text)).map(a => a.letter);
+  return { id: q.id || uid(), question: String(q.question).trim(), alternatives: remapped,
+           correctAnswer: corrects[0] || null, corrects, fixed: !!q.fixed, tags: q.tags || [] };
+}
+function extractFixed(text) {
+  const fixed = /\[\s*FIJA\s*\]/i.test(text);
+  return { text: text.replace(/\[\s*FIJA\s*\]/ig, '').replace(/\s{2,}/g, ' ').trim(), fixed };
+}
+function parseQuestionsText(text) {
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  let qText = '', alts = [], corr = [];
+  const save = () => {
+    if (qText && alts.length) {
+      const f = extractFixed(qText);
+      const q = normQ({ question: f.text, alternatives: alts, corrects: corr, fixed: f.fixed });
+      if (q) out.push(q);
+    }
+    qText = ''; alts = []; corr = [];
+  };
+  const numRe = /^(?:\d+\s*[\)\]\.\-]+\s*|\(\s*\w+\s*\)\s*|[IVXLCDM]+\s*[\)\]\.\-]+\s*|(?:Pregunta|Question)\s*[\w\d]+\s*[:\.\-]+\s*|Q\s*[\w\d]+\s*[:\.\-]+\s*)/i;
+  const altRe = /^([A-Ja-j])\s*[\)\]\.\-]\s*(.*)$/;
+  for (const raw of lines) {
+    const t = raw.trim();
+    if (!t) continue;
+    if (/^=+$/.test(t) || /^-{3,}$/.test(t)) continue;
+    const am = t.match(altRe);
+    if (am) {
+      const letter = am[1].toUpperCase();
+      let at = am[2].trim();
+      const marked = at.startsWith('##');
+      if (marked) at = at.slice(2).trim();
+      const lower = /^[a-j]/.test(t);
+      if (!qText) { qText = at || t; continue; }
+      if (lower && alts.length === 0 && /[¿?]/.test(at) && !marked) { save(); qText = at || t; continue; }
+      if (at) { if (marked) corr.push(letter); alts.push({ letter, text: at }); }
+      continue;
+    }
+    if (numRe.test(t)) { save(); qText = t.replace(numRe, '').trim(); continue; }
+    if (qText && alts.length === 0) qText += ' ' + t;
+    else if (qText && alts.length) alts[alts.length - 1].text += ' ' + t;
+    else qText = t;
+  }
+  save();
+  return out;
+}
+function parseCSVLine(line, sep = ',') {
+  const r = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+    else if (c === sep && !q) { r.push(cur); cur = ''; }
+    else cur += c;
+  }
+  r.push(cur); return r;
+}
+function parseCSV(content, sep = ',') {
+  const lines = content.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return [];
+  const first = parseCSVLine(lines[0], sep);
+  const hdr = /pregunta|question|enunciado/i.test(first[0] || '') || !/^[A-J]$/i.test((first[first.length - 1] || '').trim());
+  const out = [];
+  for (let i = hdr ? 1 : 0; i < lines.length; i++) {
+    const c = parseCSVLine(lines[i], sep);
+    if (c.length < 3 || !c[0].trim()) continue;
+    const alts = [];
+    for (let j = 1; j < c.length - 1 && j <= LETTERS.length; j++) alts.push({ letter: LETTERS[j - 1], text: c[j].trim() });
+    const ans = c[c.length - 1].trim().toUpperCase();
+    const f = extractFixed(c[0].trim());
+    const q = normQ({ question: f.text, alternatives: alts, correctAnswer: /^[A-J]$/.test(ans) ? ans : null, fixed: f.fixed });
+    if (q) out.push(q);
+  }
+  return out;
+}
+function cleanHTML(t) {
+  return t.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+          .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').trim();
+}
+function parseMoodleXML(content) {
+  const doc = new DOMParser().parseFromString(content, 'text/xml');
+  if (doc.querySelector('parsererror')) throw new Error('XML inválido');
+  const out = [];
+  for (const el of doc.getElementsByTagName('question')) {
+    if (el.getAttribute('type') !== 'multichoice') continue;
+    const qt = el.querySelector('questiontext text'); if (!qt) continue;
+    const alts = []; let correct = null;
+    for (const a of el.querySelectorAll('answer')) {
+      const t = a.querySelector('text'); if (!t) continue;
+      const txt = cleanHTML(t.textContent); if (!txt || txt === '—') continue;
+      const L = LETTERS[alts.length]; if (!L) break;
+      alts.push({ letter: L, text: txt });
+      if (parseFloat(a.getAttribute('fraction') || '0') > 0) correct = L;
+    }
+    const f = extractFixed(cleanHTML(qt.textContent));
+    const q = normQ({ question: f.text, alternatives: alts, correctAnswer: correct, fixed: f.fixed });
+    if (q) out.push(q);
+  }
+  return out;
+}
+
+/* Formas ya generadas (TXT "Todos_los_Formatos" del Gestor / formato del generador v4) */
+function parseFormatsTxt(raw) {
+  raw = raw.replace(/^﻿/, '');
+  const cut = raw.search(/HOJAS?\s+DE\s+RESPUESTAS/);
+  const body = cut >= 0 ? raw.slice(0, cut) : raw;
+  const tail = cut >= 0 ? raw.slice(cut) : '';
+  const re = /^\s*FORMATO\s+([A-Za-z0-9]+)\s*$/gm;
+  const m = [...body.matchAll(re)];
+  const segs = m.length ? m.map((x, i) => [x[1], body.slice(x.index + x[0].length, i + 1 < m.length ? m[i + 1].index : body.length)]) : [['A', body]];
+  const keys = {};
+  const km = [...tail.matchAll(/FORMATO\s+([A-Za-z0-9]+)\s*:/g)];
+  km.forEach((x, i) => {
+    const blk = tail.slice(x.index + x[0].length, i + 1 < km.length ? km[i + 1].index : tail.length);
+    const a = {}; let r; const ar = /(\d{1,3})\.\s*([A-J])\b/g;
+    while ((r = ar.exec(blk)) !== null) a[parseInt(r[1], 10)] = r[2];
+    keys[x[1]] = a;
+  });
+  const qRe = /^\s*(\d{1,3})\.\s+(.*\S)\s*$/, oRe = /^\s*([A-J])\)\s*(.*\S)\s*$/;
+  const res = [];
+  for (const [label, txt] of segs) {
+    const qs = []; let cur = null;
+    for (const line of txt.split(/\r?\n/)) {
+      let mm = line.match(qRe);
+      if (mm) { if (cur) qs.push(cur); cur = { num: +mm[1], question: mm[2], alternatives: [] }; continue; }
+      mm = line.match(oRe);
+      if (mm && cur) cur.alternatives.push({ letter: mm[1], text: mm[2] });
+    }
+    if (cur) qs.push(cur);
+    if (!qs.length) continue;
+    const k = keys[label] || {};
+    res.push({ name: label, code: '', questions: qs.map(q => ({ id: 'txt_' + q.question, question: q.question, alternatives: q.alternatives, correctAnswer: k[q.num] || null })) });
+  }
+  return res;
+}
+
+/* =========================================================
+   BANCO: UI
+   ========================================================= */
+function bankStatsText() {
+  const fixedN = bank.filter(q => q.fixed).length;
+  const noAns = bank.filter(q => !q.correctAnswer).length;
+  return `<b>${bank.length}</b> preguntas · <b>${fixedN}</b> fijas (📌 en todas las formas) · <b>${bank.length - fixedN}</b> rotativas` +
+         (noAns ? ` · <span class="badge">${noAns} sin respuesta</span>` : '');
+}
+function renderBank() {
+  $('bankStats').innerHTML = bankStatsText();
+  const f = $('bankFilter').value.trim().toLowerCase();
+  const list = $('bankList');
+  if (!bank.length) { list.innerHTML = '<div class="bq" style="display:block;color:#888;text-align:center;padding:30px;">El banco está vacío. Pega preguntas arriba o importa un archivo.</div>'; return; }
+  const K = sheetK();
+  list.innerHTML = bank.map((q, i) => {
+    if (f && !(q.question + ' ' + q.alternatives.map(a => a.text).join(' ')).toLowerCase().includes(f)) return '';
+    const warn = (!q.correctAnswer ? '<span class="badge">sin respuesta</span>' : '') +
+                 (q.alternatives.length > K ? `<span class="badge">${q.alternatives.length} opciones &gt; ${K} de la hoja</span>` : '') +
+                 (q.alternatives.length < 2 ? '<span class="badge y">1 sola opción</span>' : '') +
+                 ((q.corrects || []).length > 1 ? `<span class="badge y">${q.corrects.length} correctas</span>` : '');
+    return `<div class="bq ${q.fixed ? 'fixed' : ''}">
+      <div class="num">${i + 1}</div>
+      <div><div class="stem">${rich(q.question)} ${warn}</div>
+        ${q.alternatives.map(a => `<span class="alt ${(q.corrects || []).includes(a.letter) ? 'ok' : ''}" data-id="${q.id}" data-l="${a.letter}" title="Clic: única correcta · Ctrl/⌘+clic: agregar o quitar otra correcta">${a.letter}) ${rich(a.text)}</span>`).join('')}
+      </div>
+      <div class="tools">
+        <label class="pin"><input type="checkbox" data-pin="${q.id}" ${q.fixed ? 'checked' : ''}> 📌 en todas</label>
+        <button class="sec" data-edit="${q.id}">✏️</button>
+        <button class="warn" data-del="${q.id}">🗑️</button>
+      </div></div>`;
+  }).join('');
+}
+$('bankList').addEventListener('click', e => {
+  const t = e.target.closest('[data-l],[data-edit],[data-del]');
+  if (!t) return;
+  if (t.dataset.l) {
+    const q = bank.find(x => x.id === t.dataset.id); if (!q) return;
+    const L = t.dataset.l; let c = (q.corrects || []).slice();
+    if (e.ctrlKey || e.metaKey) { c = c.includes(L) ? c.filter(x => x !== L) : [...c, L].sort(); }
+    else c = [L];
+    q.corrects = c; q.correctAnswer = c[0] || null; saveBank(); renderBank();
+  }
+  else if (t.dataset.edit) editQ(t.dataset.edit);
+  else if (t.dataset.del) { if (confirm('¿Eliminar esta pregunta del banco?')) { bank = bank.filter(x => x.id !== t.dataset.del); saveBank(); renderBank(); } }
+});
+$('bankList').addEventListener('change', e => {
+  if (e.target.dataset.pin) { const q = bank.find(x => x.id === e.target.dataset.pin); if (q) { q.fixed = e.target.checked; saveBank(); renderBank(); } }
+});
+function editQ(id) {
+  const q = bank.find(x => x.id === id); if (!q) return;
+  const block = `1) ${q.question}${q.fixed ? ' [FIJA]' : ''}\n` + q.alternatives.map(a => `${a.letter}) ${(q.corrects || []).includes(a.letter) ? '##' : ''}${a.text}`).join('\n');
+  const t = prompt('Edita la pregunta completa (usa ## para la correcta; Enter guarda). Para varias líneas, edítala en el cuadro de texto y vuelve a agregarla.', block.replace(/\n/g, ' ⏎ '));
+  if (t === null) return;
+  const parsed = parseQuestionsText(t.replace(/\s*⏎\s*/g, '\n'));
+  if (!parsed.length) { alert('No se pudo interpretar la edición.'); return; }
+  const n = parsed[0]; n.id = q.id; Object.assign(q, n);
+  saveBank(); renderBank();
+}
+$('bankFilter').addEventListener('input', renderBank);
+$('addBtn').addEventListener('click', () => {
+  const parsed = parseQuestionsText($('bankInput').value);
+  if (!parsed.length) { alert('No se encontraron preguntas en el texto.'); return; }
+  addToBank(parsed); $('bankInput').value = '';
+});
+function addToBank(list) {
+  const seen = new Set(bank.map(q => q.question.toLowerCase()));
+  let dup = 0, upd = 0;
+  for (const q of list) {
+    const same = bank.find(b => b.id === q.id);   // misma pregunta (mismo identificador): se actualiza
+    if (same) { if (JSON.stringify(same) !== JSON.stringify(q)) { Object.assign(same, q); upd++; } else dup++; seen.add(q.question.toLowerCase()); continue; }
+    const k = q.question.toLowerCase(); if (seen.has(k)) { dup++; continue; } seen.add(k); bank.push(q);
+  }
+  saveBank(); renderBank();
+  if (dup || upd) alert(`Se agregaron ${list.length - dup - upd} preguntas${upd ? `, se actualizaron ${upd}` : ''}${dup ? `; ${dup} ya estaban iguales en el banco` : ''}.`);
+}
+$('bankFile').addEventListener('change', async e => {
+  const files = [...e.target.files]; const all = [];
+  for (const file of files) {
+    const text = await file.text(); const ext = file.name.split('.').pop().toLowerCase();
+    try {
+      if (ext === 'json') { const d = JSON.parse(text); (Array.isArray(d) ? d : d.questions || []).forEach(q => { const n = normQ(q); if (n) { n.id = (typeof q.id === 'string' && q.id) ? q.id : uid(); all.push(n); } }); }
+      else if (ext === 'xml' || ext === 'moodlexml') all.push(...parseMoodleXML(text));
+      else if (ext === 'csv') all.push(...parseCSV(text, ','));
+      else if (ext === 'tsv') all.push(...parseCSV(text, '\t'));
+      else all.push(...parseQuestionsText(text));
+    } catch (err) { alert(`Error en ${file.name}: ${err.message}`); }
+  }
+  e.target.value = '';
+  if (all.length) addToBank(all); else alert('No se encontraron preguntas en los archivos.');
+});
+$('exportBankBtn').addEventListener('click', () => download('banco_preguntas.json', JSON.stringify({ questions: bank }, null, 1), 'application/json'));
+$('exportBankXmlBtn').addEventListener('click', () => download('Banco_Preguntas.xml', toMoodleXML([{ name: 'Banco', questions: bank }], true), 'application/xml;charset=utf-8'));
+$('clearBankBtn').addEventListener('click', () => { if (bank.length && confirm(`¿Vaciar el banco (${bank.length} preguntas)? Descarga antes un respaldo JSON si lo necesitas.`)) { bank = []; saveBank(); renderBank(); } });
+$('unpinAllBtn').addEventListener('click', () => { bank.forEach(q => q.fixed = false); saveBank(); renderBank(); });
+
+/* =========================================================
+   HOJA DE RESPUESTAS (solo hoja propia)
+   ========================================================= */
+const sheetQ = () => parseInt($('qPerForm').value, 10) || 12;
+const sheetK = () => 5;
+function renderSheetInfo() {
+  const pl = planSheet(sheetQ(), effectivePlacement());
+  $('sheetThumb').src = svgDataURL(sheetSVG(pl, { examId: 0, formIdx: 0, sample: true }));
+  $('calibStatus').textContent = pl
+    ? `${sheetQ()} preguntas × 5 opciones en ${pl.cols} columna(s), burbujas de ${pl.d.toFixed(1)} mm; hoja de ${pl.W.toFixed(0)} × ${pl.H.toFixed(0)} mm, ${effectivePlacement() === 'page' ? 'en página completa' : 'en media columna'}.`
+    : `⚠ ${sheetQ()} preguntas no caben en ${effectivePlacement() === 'page' ? 'una página' : 'media columna'} con burbujas rellenables. Usa "Página completa" o menos preguntas.`;
+}
+function effectivePlacement() {
+  const v = $('sheetPlacement').value; if (v !== 'auto') return v;
+  const pl = planSheet(sheetQ(), 'column'); return pl && pl.d >= 4.0 ? 'column' : 'page';
+}
+function applySheetDefaults() { renderSheetInfo(); applyProfile(effectivePlacement() === 'page' ? 'parcial' : 'quiz'); saveCfg(); }
+function applyProfile(p) {
+  if (p === 'quiz') { $('fsMin').value = 7; $('fsMax').value = 10; }
+  if (p === 'parcial') { $('fsMin').value = 9; $('fsMax').value = 11.5; }
+  $('profileSel').value = p || '';
+}
+$('profileSel').addEventListener('change', e => { applyProfile(e.target.value); saveCfg(); });
+$('sheetPlacement').addEventListener('change', () => { renderSheetInfo(); applyProfile(effectivePlacement() === 'page' ? 'parcial' : 'quiz'); saveCfg(); });
+let _lastMode = null;
+$('qPerForm').addEventListener('change', () => { const m = effectivePlacement(); if (m !== _lastMode) { _lastMode = m; applyProfile(m === 'page' ? 'parcial' : 'quiz'); saveCfg(); } });
+
+/* =========================================================
+   HOJA PROPIA ESCANEABLE
+   Geometría en mm. Origen = esquina sup-izq de la hoja (borde exterior de la marca sup-izq).
+   - 4 marcas negras cuadradas (lado F) en las esquinas → el escáner endereza la foto con sus centros.
+   - Franja vertical izquierda con 31 celdas (1 = cuadro negro): 3 de sincronía (101) +
+     12 bits de examen + 10 bits de forma + 5 bits CRC + 1 de cierre → reconoce examen y forma solo.
+     El primer y el último cuadro siempre están: delimitan la franja sin conocer el tamaño de la hoja.
+   - Grilla de n.º de lista: 3 dígitos × (0–9).
+   - Grilla de respuestas: Q preguntas × 5 (A–E), numeradas por columnas.
+   ========================================================= */
+const SHEET_SPEC_VERSION = 1;
+const CODE_BITS = 31, EXAM_BITS = 12, FORM_BITS = 10;   // 101 + 12 + 10 + CRC5 + 1 (fin)
+function crc5(bits) { // polinomio x^5 + x^2 + 1
+  let r = 0;
+  for (const b of bits) { const top = ((r >> 4) & 1) ^ b; r = (r << 1) & 31; if (top) r ^= 0x05; }
+  return Array.from({ length: 5 }, (_, i) => (r >> (4 - i)) & 1);
+}
+function encodeSheetCode(examId, formIdx) {
+  const data = [];
+  for (let i = EXAM_BITS - 1; i >= 0; i--) data.push((examId >> i) & 1);
+  for (let i = FORM_BITS - 1; i >= 0; i--) data.push((formIdx >> i) & 1);
+  return [1, 0, 1, ...data, ...crc5(data), 1];
+}
+function decodeSheetCode(bits) { // para el escáner (fase 2) y para la prueba
+  if (bits.length !== CODE_BITS || bits[0] !== 1 || bits[1] !== 0 || bits[2] !== 1 || bits[30] !== 1) return null;
+  const data = bits.slice(3, 25), crc = bits.slice(25, 30);
+  if (crc5(data).join('') !== crc.join('')) return null;
+  const n = arr => arr.reduce((a, b) => a * 2 + b, 0);
+  return { examId: n(data.slice(0, EXAM_BITS)), formIdx: n(data.slice(EXAM_BITS)) };
+}
+function planSheet(Q, mode) {
+  const lim = mode === 'page' ? { W: 194, H: 250, d0: 5.6, F: 7, hdr: 15 } : { W: 93, H: 135, d0: 4.6, F: 5, hdr: 11 };
+  for (let d = lim.d0; d >= 3.4 - 1e-9; d -= 0.1) {
+    const F = lim.F, px = d * 1.3, numW = d * 1.75, gap = d * 1.1;
+    const codeW = F + 2, top = F + lim.hdr, bottom = F + 1.5;
+    const idLabelH = d * 3.0, idW = 3 * px;
+    const avail = lim.H - top - bottom;
+    let py = d * 1.42;
+    if (idLabelH + 10 * py > avail) continue;
+    const rowsMax = Math.floor(avail / py);
+    for (let cols = 1; cols <= 8; cols++) {
+      const rows = Math.ceil(Q / cols);
+      if (rows > rowsMax) continue;
+      const colW = numW + 5 * px;
+      const W = codeW + cols * colW + (cols - 1) * gap + gap * 1.5 + idW + 2;
+      if (W > lim.W) break;
+      if (mode === 'page') py = Math.max(py, Math.min(d * 1.85, avail / rows, (avail - idLabelH) / 10));
+      const H = top + Math.max(rows * py, idLabelH + 10 * py) + bottom;
+      const plan = { v: SHEET_SPEC_VERSION, mode, Q, K: 5, d, px, py, F, W, H, cols, rows, top, codeW, numW, gap, idLabelH, idW };
+      // marcas (centros) y celdas del código
+      plan.marks = [[F / 2, F / 2], [W - F / 2, F / 2], [F / 2, H - F / 2], [W - F / 2, H - F / 2]];
+      const y0 = F + 1.5, y1 = H - F - 1.5, ch = (y1 - y0) / CODE_BITS;
+      plan.code = { x: F / 2, y0, ch, s: Math.min(ch * 0.62, F * 0.55), cells: Array.from({ length: CODE_BITS }, (_, i) => [F / 2, y0 + ch * (i + 0.5)]) };
+      // respuestas (columna por columna)
+      plan.q = [];
+      for (let i = 0; i < Q; i++) {
+        const c = Math.floor(i / rows), r = i % rows, x0 = codeW + c * (colW + gap);
+        plan.q.push(Array.from({ length: 5 }, (_, j) => [x0 + numW + px * (j + 0.5), top + py * (r + 0.5)]));
+      }
+      // n.º de lista
+      const ix0 = W - 2 - idW;
+      plan.idX0 = ix0;
+      plan.id = Array.from({ length: 3 }, (_, j) => Array.from({ length: 10 }, (_, k) => [ix0 + px * (j + 0.5), top + idLabelH + py * (k + 0.5)]));
+      plan.r = d / 2;
+      return plan;
+    }
+  }
+  return null;
+}
+function f2(n) { return Math.round(n * 100) / 100; }
+/* opts: {examId, formIdx, code (texto impreso), title, fills: [[letras]×Q], idFill: '125', sample, key} */
+function sheetSVG(pl, opts = {}) {
+  if (!pl) return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 20"><text x="2" y="12" font-size="6" fill="red">No cabe</text></svg>';
+  const { W, H, F, d, px, py, top, codeW } = pl, r = pl.r;
+  const o = [];
+  o.push(`<svg xmlns="http://www.w3.org/2000/svg" class="own-sheet" viewBox="0 0 ${f2(W)} ${f2(H)}" width="${f2(W)}mm" height="${f2(H)}mm" font-family="Arial, Helvetica, sans-serif">`);
+  o.push(`<rect x="0" y="0" width="${f2(W)}" height="${f2(H)}" fill="#fff"/>`);
+  pl.marks.forEach(([x, y]) => o.push(`<rect x="${f2(x - F / 2)}" y="${f2(y - F / 2)}" width="${F}" height="${F}" fill="#000"/>`));
+  const bits = encodeSheetCode(opts.examId || 0, opts.formIdx || 0);
+  const s = pl.code.s;
+  pl.code.cells.forEach(([x, y], i) => { if (bits[i]) o.push(`<rect x="${f2(x - s / 2)}" y="${f2(y - s / 2)}" width="${f2(s)}" height="${f2(s)}" fill="#000"/>`); });
+  // encabezado: título y código en la fila de las marcas; casilla de nombre debajo
+  const hs = Math.min(3.2, F * 0.55);
+  o.push(`<text x="${f2(F + 2)}" y="${f2(F * 0.72)}" font-size="${f2(hs)}" font-weight="700">${esc(opts.title || '')}</text>`);
+  if (opts.code) o.push(`<text x="${f2(W - F - 2)}" y="${f2(F * 0.72)}" font-size="${f2(hs)}" font-weight="700" text-anchor="end">${esc(opts.code)}</text>`);
+  if (opts.key) o.push(`<text x="${f2(W / 2)}" y="${f2(F * 0.72)}" font-size="${f2(hs)}" font-weight="700" text-anchor="middle" fill="#b42318">CLAVE · FORMA ${esc(opts.formName || '')}</text>`);
+  const nbY = F + 1.2, nbH = top - F - 2.6;
+  o.push(`<rect x="${f2(codeW)}" y="${f2(nbY)}" width="${f2(pl.idX0 - codeW - pl.gap * 0.8)}" height="${f2(nbH)}" fill="none" stroke="#000" stroke-width="0.35"/>`);
+  o.push(`<text x="${f2(codeW + 1)}" y="${f2(nbY + Math.min(3, nbH * 0.35))}" font-size="${f2(Math.min(2.6, nbH * 0.3))}" fill="#555">Nombre</text>`);
+  // n.º de lista: casillas para escribir + burbujas
+  const ix0 = pl.idX0;
+  o.push(`<text x="${f2(ix0 + pl.idW / 2)}" y="${f2(F + nbH * 0.45 + 1.2)}" font-size="${f2(Math.min(2.8, d * 0.6))}" text-anchor="middle" font-weight="700">N.º lista</text>`);
+  for (let j = 0; j < 3; j++) o.push(`<rect x="${f2(ix0 + px * j + px * 0.08)}" y="${f2(top + d * 0.4)}" width="${f2(px * 0.84)}" height="${f2(d * 2.2)}" fill="none" stroke="#000" stroke-width="0.25"/>`);
+  if (opts.idFill) for (let j = 0; j < 3; j++) o.push(`<text x="${f2(ix0 + px * (j + 0.5))}" y="${f2(top + d * 2.1)}" font-size="${f2(d * 1.1)}" text-anchor="middle">${esc(opts.idFill[j] || '')}</text>`);
+  const lf = d * 0.56, sw = Math.max(0.2, d * 0.05);
+  const bubble = (x, y, label, filled) => filled
+    ? `<circle cx="${f2(x)}" cy="${f2(y)}" r="${f2(r * 0.92)}" fill="#000"/>`
+    : `<circle cx="${f2(x)}" cy="${f2(y)}" r="${f2(r)}" fill="none" stroke="#777" stroke-width="${f2(sw)}"/><text x="${f2(x)}" y="${f2(y + lf * 0.36)}" font-size="${f2(lf)}" text-anchor="middle" fill="#999">${label}</text>`;
+  pl.id.forEach((colB, j) => colB.forEach(([x, y], k) => o.push(bubble(x, y, k, opts.idFill && +opts.idFill[j] === k))));
+  // respuestas
+  const nf = d * 0.85;
+  pl.q.forEach((row, i) => {
+    const fills = (opts.fills && opts.fills[i]) || [];
+    o.push(`<text x="${f2(row[0][0] - r - d * 0.25)}" y="${f2(row[0][1] + nf * 0.36)}" font-size="${f2(nf)}" text-anchor="end" font-weight="700">${i + 1}</text>`);
+    row.forEach(([x, y], j) => o.push(bubble(x, y, LETTERS[j], fills.includes(LETTERS[j]))));
+  });
+  // líneas guía cada 5 filas (ayudan al estudiante a no correrse de fila)
+  for (let c = 0; c < pl.cols; c++) for (let rr = 5; rr < pl.rows; rr += 5) {
+    const i = c * pl.rows + rr; if (i >= pl.Q) break;
+    const y = top + py * rr, x0 = codeW + c * (pl.numW + 5 * px + pl.gap);
+    o.push(`<line x1="${f2(x0 + 1)}" y1="${f2(y)}" x2="${f2(x0 + pl.numW + 5 * px)}" y2="${f2(y)}" stroke="#bbb" stroke-width="0.2" stroke-dasharray="0.8 0.8"/>`);
+  }
+  o.push('</svg>');
+  return o.join('');
+}
+function svgDataURL(svg) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }
+function formSheetHTML(form, opts = {}) {
+  if (!sheet.own) return null;
+  const pl = forms.plan || planSheet(form.questions.length, effectivePlacement());
+  return sheetSVG(pl, { examId: forms.examId, formIdx: form.index, code: form.code, title: ($('tituloInput').value || '').slice(0, 60), ...opts });
+}
+
+/* =========================================================
+   GENERACIÓN DE FORMAS (mezcla)
+   ========================================================= */
+const PIN_LAST_RE = /(todas|ninguna|ambas|ninguno|todos)\s+(las|los)?\s*(opciones|alternativas|respuestas)?\s*(anteriores|previas)|^(todas|ninguna)\s+(las|de las)\s+(anteriores|opciones)|^ambas|^a\s*y\s*b\b|all of the above|none of the above|both\b.*above/i;
+const isPinnedLast = t => PIN_LAST_RE.test(String(t).trim());
+
+/* Coloca las alternativas de una pregunta en las letras de la hoja.
+   - La correcta va a la letra objetivo (balanceada entre formas/preguntas).
+   - Con "huecos", las alternativas se reparten en A..K (la hoja) dejando letras vacías.
+   - "Todas/Ninguna de las anteriores" quedan al final. */
+function arrangeQuestion(q, target, K, gaps, rng) {
+  const alts = q.alternatives, count = alts.length;
+  const slots = gaps ? Math.max(K, count) : count;
+  const letters = LETTERS.slice(0, slots);
+  const correctAlt = alts.find(a => a.letter === q.correctAnswer) || null;
+  const pinned = alts.filter(a => isPinnedLast(a.text));
+  const free = alts.filter(a => !pinned.includes(a));
+  const correctIsPinned = correctAlt && pinned.includes(correctAlt);
+  let positions;
+  let tIdx = -1;
+  if (correctAlt && !correctIsPinned) {
+    tIdx = letters.indexOf(target);
+    const maxT = slots - 1 - pinned.length;
+    if (tIdx < 0 || tIdx > maxT) tIdx = Math.floor(rng() * (maxT + 1));
+    if (count >= slots) positions = letters.map((_, i) => i);
+    else {
+      const above = shuffle(letters.map((_, i) => i).filter(i => i > tIdx), rng).slice(0, pinned.length);
+      const rest = shuffle(letters.map((_, i) => i).filter(i => i !== tIdx && !above.includes(i)), rng).slice(0, count - 1 - pinned.length);
+      positions = [tIdx, ...above, ...rest];
+    }
+  } else {
+    positions = count >= slots ? letters.map((_, i) => i) : shuffle(letters.map((_, i) => i), rng).slice(0, count);
+  }
+  positions.sort((a, b) => a - b);
+  const pinPos = pinned.length ? positions.slice(-pinned.length) : [];
+  const freePos = positions.slice(0, positions.length - pinned.length);
+  const out = [];
+  pinned.forEach((a, i) => out.push({ idx: pinPos[i], alt: a }));
+  const wrong = shuffle(free.filter(a => a !== correctAlt), rng);
+  let w = 0;
+  for (const p of freePos) {
+    if (correctAlt && !correctIsPinned && p === tIdx) out.push({ idx: p, alt: correctAlt });
+    else out.push({ idx: p, alt: wrong[w++] });
+  }
+  out.sort((a, b) => a.idx - b.idx);
+  let newCorrect = null;
+  const qc = q.corrects || (q.correctAnswer ? [q.correctAnswer] : []);
+  const remapped = out.map(o => { const L = LETTERS[o.idx]; if (o.alt === correctAlt) newCorrect = L; return { letter: L, text: o.alt.text, orig: o.alt.letter }; });
+  const corrects = remapped.filter(a => qc.includes(a.orig)).map(a => a.letter);
+  return { id: q.id, question: q.question, alternatives: remapped, correctAnswer: newCorrect || corrects[0] || null, corrects };
+}
+
+function generateForms() {
+  const st = $('genStatus');
+  if (!bank.length) { setStatus(st, 'El banco está vacío.', true); return false; }
+  const K = sheetK();
+  const F = Math.max(1, Math.min(200, parseInt($('numForms').value, 10) || 1));
+  let Q = Math.max(1, parseInt($('qPerForm').value, 10) || 12);
+  const fixed = bank.filter(q => q.fixed), pool = bank.filter(q => !q.fixed);
+  const msgs = [];
+  if (fixed.length > Q) { setStatus(st, `Hay ${fixed.length} preguntas fijas (📌) pero cada forma tiene solo ${Q} preguntas. Quita fijas o aumenta las preguntas por forma.`, true); return false; }
+  if (Q > bank.length) { msgs.push(`⚠ Pediste ${Q} preguntas por forma pero el banco tiene ${bank.length}; se usan ${bank.length}.`); Q = bank.length; }
+  const tooMany = bank.filter(q => q.alternatives.length > K);
+  if (tooMany.length) { setStatus(st, `${tooMany.length} pregunta(s) tienen más de ${K} alternativas (las que tiene la hoja). Edítalas o usa una hoja con más opciones. Primera: “${tooMany[0].question.slice(0, 80)}…”`, true); return false; }
+  const noAns = bank.filter(q => !q.correctAnswer).length;
+  if (noAns && !confirm(`${noAns} pregunta(s) no tienen respuesta marcada. Saldrán sin clave. ¿Continuar?`)) return false;
+
+  if (!$('seedInput').value.trim()) $('seedInput').value = randomSeedStr();
+  const seedStr = $('seedInput').value.trim();
+  const rng = mulberry32(hashSeed(seedStr + '|' + F + '|' + Q));
+  const gaps = $('gapsChk').checked;
+  const need = Q - fixed.length;
+  const usage = new Map(bank.map(q => [q.id, 0]));
+  const codes = parseCodes($('versionCodes').value, F);
+  const letters = LETTERS.slice(0, K);
+  forms = [];
+
+  for (let f = 0; f < F; f++) {
+    let best = null, bestScore = Infinity;
+    const attempts = 60;
+    for (let at = 0; at < attempts; at++) {
+      // 1) Selección: las menos usadas primero (cobertura pareja del banco), desempate al azar
+      const chosen = pool.map(q => ({ q, k: usage.get(q.id) + rng() * 0.999 })).sort((a, b) => a.k - b.k).slice(0, need).map(x => x.q);
+      const sel = shuffle([...fixed, ...chosen], rng);
+      // 2) Letra objetivo de la correcta: repartida A..K por igual y barajada
+      const off = Math.floor(rng() * K);
+      const targets = shuffle(Array.from({ length: sel.length }, (_, i) => letters[(i + off) % K]), rng);
+      const built = sel.map((q, i) => arrangeQuestion(q, targets[i], K, gaps, rng));
+      // 3) Puntaje anti-copia frente a las formas ya generadas (más peso a la vecina)
+      let score = 0;
+      forms.forEach((pf, pi) => {
+        const wgt = pi === f - 1 ? 3 : (pi === f - 2 ? 2 : 1);
+        for (let i = 0; i < built.length; i++) {
+          const o = pf.questions[i]; if (!o) continue;
+          if (o.id === built[i].id) score += 4 * wgt;
+          if (o.correctAnswer && o.correctAnswer === built[i].correctAnswer) score += 1 * wgt;
+        }
+      });
+      // evitar rachas de la misma letra correcta (p. ej. B B B)
+      for (let i = 2; i < built.length; i++) if (built[i].correctAnswer && built[i].correctAnswer === built[i - 1].correctAnswer && built[i].correctAnswer === built[i - 2].correctAnswer) score += 2;
+      if (score < bestScore) { bestScore = score; best = built; }
+      if (score === 0) break;
+    }
+    best.forEach(q => usage.set(q.id, (usage.get(q.id) || 0) + 1));
+    forms.push({ name: formName(f), index: f, code: codes[f], questions: best });
+  }
+  forms.examId = 1 + Math.floor(rng() * 4094);
+  forms.seed = seedStr;
+  if (sheet.own) {
+    forms.plan = planSheet(Q, effectivePlacement());
+    if (!forms.plan) { setStatus(st, `${Q} preguntas no caben en ${effectivePlacement() === 'page' ? 'una página' : 'media columna'} con burbujas rellenables. Elige "Página completa" o menos preguntas.`, true); forms = []; return false; }
+    if (F > 1024) { setStatus(st, 'Máximo 1024 formas con la hoja propia.', true); forms = []; return false; }
+    msgs.push(`Hoja propia: examen n.º ${forms.examId}, burbujas de ${forms.plan.d.toFixed(1)} mm en ${forms.plan.cols} columna(s). Cada forma lleva su código impreso para el escáner.`);
+  }
+
+  // Resumen
+  const used = [...usage.values()];
+  const rot = pool.map(q => usage.get(q.id));
+  const minU = rot.length ? Math.min(...rot) : 0, maxU = rot.length ? Math.max(...rot) : 0;
+  msgs.unshift(`Semilla ${seedStr}: ${F} forma(s) × ${Q} preguntas (${fixed.length} fijas + ${need} rotativas de ${pool.length}).` +
+    (pool.length ? ` Cada pregunta rotativa aparece entre ${minU} y ${maxU} veces.` : ''));
+  const dist = {}; forms.forEach(fm => fm.questions.forEach(q => { if (q.correctAnswer) dist[q.correctAnswer] = (dist[q.correctAnswer] || 0) + 1; }));
+  msgs.push('Distribución de respuestas correctas: ' + letters.map(L => `${L}=${dist[L] || 0}`).join('  '));
+  if (pool.length && need > 0 && pool.length < need * 1.5 && F > 1) msgs.push('ℹ Con pocas preguntas rotativas las formas comparten casi todo el contenido; el orden y las letras igual quedan mezclados.');
+  st.dataset.gen = msgs.join('\n');
+  void used;
+  return true;
+}
+function parseCodes(text, n) {
+  const raw = text.split(/[\n,;]/).map(s => s.trim()).filter(Boolean);
+  return Array.from({ length: n }, (_, i) => raw[i] || '');
+}
+$('randCodesBtn').addEventListener('click', () => {
+  const n = Math.max(1, parseInt($('numForms').value, 10) || 1);
+  const max = n > 80 ? 999 : 99, min = n > 80 ? 100 : 10;
+  const set = new Set(); while (set.size < n) set.add(min + Math.floor(Math.random() * (max - min + 1)));
+  $('versionCodes').value = [...set].join(', '); saveCfg();
+});
+$('newSeedBtn').addEventListener('click', () => { $('seedInput').value = randomSeedStr(); });
+
+/* =========================================================
+   MAQUETACIÓN DE PÁGINAS (fuente dinámica + paginación)
+   ========================================================= */
+function headerHTML(form, pageNo, totalPages, kind) {
+  const titulo = $('tituloInput').value, fecha = $('fechaInput').value;
+  const left = (kind === 'key' ? `Clave ${fecha} ${titulo}` : `Quiz ${fecha} ${titulo}`).replace(/\s+/g, ' ').trim();
+  const right = kind === 'key' ? `Forma ${form.name}${form.code ? ' · código ' + form.code : ''}` : (form.code || '');
+  const pn = totalPages > 1 ? `<span class="pn">p. ${pageNo}/${totalPages}</span>` : '';
+  return `<div class="ph"><span>${esc(left)}</span><span>${esc(right)}${pn}</span></div>`;
+}
+function qItemHTML(q, n) {
+  return `<div class="qitem"><div class="stem"><b>${n}.</b> ${rich(q.question)}</div>` +
+    q.alternatives.map(a => `<div class="opt">${a.letter}) ${rich(a.text)}</div>`).join('') + '</div>';
+}
+function keyStr(q) { return (q.corrects || (q.correctAnswer ? [q.correctAnswer] : [])).join(''); }
+function makePage(cls) { const p = document.createElement('div'); p.className = 'page ' + cls; return p; }
+
+/* Reparte los elementos en páginas a un tamaño de fuente dado. Devuelve las páginas (ya en el DOM). */
+async function paginate(container, items, fs, form, sheetFirstFull, fullHTML) {
+  container.innerHTML = '';
+  const pages = [];
+  if (sheetFirstFull) {
+    const p = makePage('quiz-page');
+    p.innerHTML = '<div class="ph-slot"></div><div class="full-wrap">' + (fullHTML || '<img src="' + sheet.src + '" alt="Hoja de respuestas">') + '</div>';
+    container.appendChild(p); pages.push(p);
+  }
+  let rest = items.slice();
+  let guard = 0;
+  while (rest.length && guard++ < 60) {
+    const p = makePage('quiz-page');
+    p.style.setProperty('--fs', fs.toFixed(2) + 'pt');
+    p.innerHTML = '<div class="ph-slot"></div><div class="qflow"></div>';
+    container.appendChild(p);
+    const flow = p.querySelector('.qflow');
+    rest.forEach(el => flow.appendChild(el));
+    await nextFrame();
+    const fr = flow.getBoundingClientRect();
+    let cut = rest.length;
+    for (let i = 0; i < rest.length; i++) {
+      const r = rest[i].getBoundingClientRect();
+      if (r.left >= fr.right - 2 || r.bottom > fr.bottom + 1 || r.right > fr.right + 2) { cut = i; break; }
+    }
+    if (cut === 0) cut = 1; // un elemento más alto que la página: se deja (quedará cortado)
+    rest = rest.slice(cut);
+    pages.push(p);
+  }
+  return pages;
+}
+
+async function layoutForm(form, holder) {
+  const fsMax = parseFloat($('fsMax').value) || 10, fsMin = Math.min(fsMax, parseFloat($('fsMin').value) || 7);
+  const fullSheet = effectivePlacement() === 'page';
+  form._smallSheet = !sheet.own && !fullSheet && sheetQ() > 15;
+  const ownHTML = formSheetHTML(form);
+  const build = () => {
+    const els = [];
+    if (!fullSheet) {
+      if (ownHTML) { const dv = document.createElement('div'); dv.className = 'answer-sheet own-wrap'; dv.innerHTML = ownHTML; els.push(dv); }
+      else { const img = document.createElement('img'); img.className = 'answer-sheet'; img.src = sheet.src; img.alt = 'Hoja de respuestas'; els.push(img); }
+    }
+    form.questions.forEach((q, i) => { const d = document.createElement('div'); d.innerHTML = qItemHTML(q, i + 1); els.push(d.firstChild); });
+    return els;
+  };
+  const count = async fs => (await paginate(holder, build(), fs, form, fullSheet, ownHTML)).length;
+  const minPages = await count(fsMin);
+  // búsqueda binaria sobre pasos de 0.25 pt: la fuente más grande con minPages páginas
+  const steps = Math.round((fsMax - fsMin) / 0.25);
+  let lo = 0, hi = steps, best = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const n = await count(fsMin + mid * 0.25);
+    if (n <= minPages) { best = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  const fs = fsMin + best * 0.25;
+  const pages = await paginate(holder, build(), fs, form, fullSheet, ownHTML);
+  // ¿algo quedó cortado?
+  let overflow = false;
+  for (const p of pages) {
+    const flow = p.querySelector('.qflow'); if (!flow) continue;
+    const fr = flow.getBoundingClientRect();
+    flow.querySelectorAll('.qitem, .answer-sheet').forEach(el => { const r = el.getBoundingClientRect(); if (r.bottom > fr.bottom + 1 || r.left >= fr.right - 2) overflow = true; });
+  }
+  if ($('duplexChk').checked && pages.length > 1 && pages.length % 2 === 1) {
+    const b = makePage('quiz-page blank-page'); b.innerHTML = '<div class="ph-slot"></div><div class="note">(página en blanco para impresión a doble cara)</div>';
+    holder.appendChild(b); pages.push(b);
+  }
+  pages.forEach((p, i) => { p.querySelector('.ph-slot').outerHTML = headerHTML(form, i + 1, pages.length, 'quiz'); });
+  return { fs, pages: pages.length, overflow };
+}
+
+/* ---------- Claves rellenas ---------- */
+async function buildKeyPages(out) {
+  for (const f of forms) {
+    if (sheet.own) {
+      const p = makePage('key-page');
+      p.innerHTML = headerHTML(f, 1, 1, 'key') + `<div class="full-wrap">${formSheetHTML(f, { key: true, formName: f.name, fills: f.questions.map(q => q.corrects || [q.correctAnswer].filter(Boolean)) })}</div>`;
+      out.appendChild(p); continue;
+    }
+    const url = '';
+    const p = makePage('key-page');
+    p.innerHTML = headerHTML(f, 1, 1, 'key') + `<div class="full-wrap"><img src="${url}" alt="Clave ${esc(f.name)}"></div>`;
+    out.appendChild(p);
+  }
+  // Tabla resumen (puede ocupar varias páginas)
+  const Q = Math.max(...forms.map(f => f.questions.length));
+  const perPage = 30;
+  for (let s = 0; s < forms.length; s += perPage) {
+    const chunk = forms.slice(s, s + perPage);
+    const p = makePage('key-page');
+    let t = `<table class="keytable"><tr><th>Forma</th><th>Código</th>${Array.from({ length: Q }, (_, i) => `<th>${i + 1}</th>`).join('')}</tr>`;
+    chunk.forEach(f => { t += `<tr><td><b>${esc(f.name)}</b></td><td>${esc(f.code || '')}</td>${Array.from({ length: Q }, (_, i) => `<td>${f.questions[i] ? (keyStr(f.questions[i]) || '—') : ''}</td>`).join('')}</tr>`; });
+    t += '</table>';
+    p.innerHTML = `<div class="ph"><span>Resumen de claves — ${esc($('tituloInput').value)} ${esc($('fechaInput').value)}</span><span>Semilla ${esc($('seedInput').value)}</span></div>` +
+      `<div style="font-size:8pt;overflow:hidden;">${t}</div>`;
+    out.appendChild(p);
+  }
+}
+
+/* ---------- Render completo ---------- */
+async function renderAll() {
+  const out = $('output'); out.innerHTML = '';
+  const st = $('genStatus');
+  const lines = [st.dataset.gen || ''];
+  $('genBtn').disabled = true;
+  for (const f of forms) {
+    const holder = document.createElement('div'); holder.style.display = 'contents';
+    out.appendChild(holder);
+    const r = await layoutForm(f, holder);
+    lines.push(`Forma ${f.name}${f.code ? ' (código ' + f.code + ')' : ''}: ${r.pages} pág., fuente ${r.fs.toFixed(2)} pt` + (r.overflow ? '  ⚠ algo no cabe (una pregunta es más alta que una columna): acórtala' : ''));
+    if (f._smallSheet && f === forms[0]) lines.push(`⚠ La hoja tiene ${sheetQ()} preguntas y está en media columna: las burbujas quedan muy pequeñas para rellenar. Cambia "Ubicación de la hoja" a Automática o Página completa.`);
+  }
+  await buildKeyPages(out);
+  $('genBtn').disabled = false;
+  const pagesQuiz = out.querySelectorAll('.quiz-page').length;
+  lines.push(`Total quices: ${pagesQuiz} página(s) → ${Math.ceil(pagesQuiz / 2)} hoja(s) carta a doble cara.`);
+  setStatus(st, lines.filter(Boolean).join('\n'));
+  ['printQuizBtn', 'printKeysBtn', 'dlTxtBtn', 'dlAnsBtn', 'dlConsBtn', 'dlXmlBtn', 'dlPkgBtn', 'sendCalBtn'].forEach(id => $(id).disabled = !forms.length);
+}
+
+$('genBtn').addEventListener('click', async () => {
+  saveCfg();
+  if (!generateForms()) return;
+  await renderAll();
+});
+$('loadTxtBtn').addEventListener('click', () => $('loadTxtFile').click());
+$('loadTxtFile').addEventListener('change', async e => {
+  const file = e.target.files[0]; if (!file) return;
+  const parsed = parseFormatsTxt(await file.text()); e.target.value = '';
+  if (!parsed.length) { setStatus($('genStatus'), 'No se encontraron formas (bloques “FORMATO A”, …) en el TXT.', true); return; }
+  const codes = parseCodes($('versionCodes').value, parsed.length);
+  parsed.forEach((f, i) => f.code = codes[i]);
+  forms = parsed;
+  forms.forEach((f, i) => f.index = i);
+  forms.examId = 1 + Math.floor(Math.random() * 4094);
+  if (sheet.own) forms.plan = planSheet(Math.max(...forms.map(f => f.questions.length)), effectivePlacement());
+  $('genStatus').dataset.gen = `Formas cargadas desde ${file.name}: ${forms.map(f => f.name).join(', ')} (sin volver a mezclar).`;
+  saveCfg(); await renderAll();
+});
+
+/* =========================================================
+   IMPRESIÓN
+   ========================================================= */
+function printMode(mode) {
+  document.body.classList.remove('print-quiz', 'print-keys');
+  document.body.classList.add(mode);
+  const sel = mode === 'print-quiz' ? '.quiz-page' : '.key-page';
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('last-printed'));
+  const vis = document.querySelectorAll('#output ' + sel);
+  if (vis.length) vis[vis.length - 1].classList.add('last-printed');
+  window.print();
+}
+window.addEventListener('afterprint', () => document.body.classList.remove('print-quiz', 'print-keys'));
+$('printQuizBtn').addEventListener('click', () => printMode('print-quiz'));
+$('printKeysBtn').addEventListener('click', () => printMode('print-keys'));
+
+/* =========================================================
+   EXPORTACIONES
+   ========================================================= */
+function fileBase() { return ($('tituloInput').value || 'Quiz').replace(/[^\wáéíóúñÁÉÍÓÚÑ\- ]/g, '').trim().replace(/\s+/g, '_'); }
+$('dlTxtBtn').addEventListener('click', () => {
+  let s = '';
+  forms.forEach((f, fi) => {
+    if (fi) s += '\n\n' + '='.repeat(70) + '\n\n';
+    s += `FORMATO ${f.name}\n${'='.repeat(50)}\n${f.code ? 'Código impreso: ' + f.code + '\n' : ''}\n`;
+    f.questions.forEach((q, i) => { s += `${i + 1}. ${q.question}\n` + q.alternatives.map(a => `${a.letter}) ${a.text}\n`).join('') + '\n'; });
+  });
+  s += '\n\n' + '='.repeat(70) + '\nHOJAS DE RESPUESTAS\n' + '='.repeat(70) + '\n\n';
+  forms.forEach(f => { s += `FORMATO ${f.name}:\n`; f.questions.forEach((q, i) => { s += `${i + 1}. ${q.correctAnswer || '—'}  `; if ((i + 1) % 10 === 0) s += '\n'; }); s += '\n\n'; });
+  s += `Semilla: ${$('seedInput').value}\n`;
+  download(`${fileBase()}_Todas_las_formas.txt`, s, 'text/plain;charset=utf-8');
+});
+$('dlAnsBtn').addEventListener('click', () => {
+  const Q = Math.max(...forms.map(f => f.questions.length));
+  let csv = ['Forma', 'Codigo', ...Array.from({ length: Q }, (_, i) => 'P' + (i + 1))].join(',') + '\n';
+  forms.forEach(f => { csv += [f.name, f.code, ...Array.from({ length: Q }, (_, i) => f.questions[i] ? keyStr(f.questions[i]) : '')].map(csvCell).join(',') + '\n'; });
+  download(`${fileBase()}_Claves.csv`, csv, 'text/csv;charset=utf-8', true);
+});
+$('dlConsBtn').addEventListener('click', () => {
+  const m = new Map();
+  forms.forEach(f => f.questions.forEach((q, i) => {
+    if (!m.has(q.id)) m.set(q.id, { q: q.question, cells: {} });
+    m.get(q.id).cells[f.name] = `${i + 1}:${keyStr(q) || '—'}`;
+  }));
+  let csv = ['Pregunta', ...forms.map(f => 'Forma ' + f.name + (f.code ? ' (' + f.code + ')' : ''))].map(csvCell).join(',') + '\n';
+  for (const v of m.values()) csv += [v.q, ...forms.map(f => v.cells[f.name] || '')].map(csvCell).join(',') + '\n';
+  download(`${fileBase()}_Consolidado.csv`, csv, 'text/csv;charset=utf-8', true);
+});
+function toMoodleXML(groups, isBank) {
+  let x = '<?xml version="1.0" encoding="UTF-8"?>\n<quiz>\n';
+  groups.forEach(g => {
+    x += `  <question type="category"><category><text>${xmlEsc('$course$/Quices/' + ($('tituloInput').value || 'Quiz') + '/' + (isBank ? 'Banco' : 'Forma ' + g.name))}</text></category></question>\n`;
+    g.questions.forEach((q, i) => {
+      x += '  <question type="multichoice">\n';
+      x += `    <name><text>${xmlEsc((isBank ? 'P' : g.name + ' - P') + (i + 1))}</text></name>\n`;
+      x += `    <questiontext format="html"><text>${xmlEsc(rich(q.question))}</text></questiontext>\n`;
+      x += '    <defaultgrade>1</defaultgrade><single>true</single>\n';
+      x += `    <shuffleanswers>${isBank ? 'true' : 'false'}</shuffleanswers><answernumbering>ABCD</answernumbering>\n`;
+      const cs = (q.corrects || (q.correctAnswer ? [q.correctAnswer] : []));
+      q.alternatives.forEach(a => { x += `    <answer fraction="${cs.includes(a.letter) ? (cs.length > 1 ? '100' : 100) : 0}" format="html"><text>${xmlEsc(rich(a.text))}</text></answer>\n`; });
+      x += '  </question>\n';
+    });
+  });
+  return x + '</quiz>\n';
+}
+$('dlXmlBtn').addEventListener('click', () => download(`${fileBase()}_Formas.xml`, toMoodleXML(forms, false), 'application/xml;charset=utf-8'));
+
+
+/* ---------- Paquete del examen (lo lee el escáner; base de las estadísticas) ---------- */
+/* Clave de cada ítem impreso según el banco ACTUAL (si corregiste la pregunta después de generar, el paquete ya sale corregido) */
+function itemKeyFromBank(q) {
+  const snap = q.corrects || [q.correctAnswer].filter(Boolean);
+  const b = bank.find(x => x.id === q.id); if (!b) return snap;
+  const bc = (b.corrects && b.corrects.length ? b.corrects : [b.correctAnswer]).filter(Boolean);
+  const map = Object.fromEntries(q.alternatives.map(a => [a.letter, a.orig || a.letter]));
+  const origs = Object.values(map);
+  if (!bc.length || !bc.every(L => origs.includes(L))) return snap;
+  return Object.keys(map).filter(L => bc.includes(map[L])).sort();
+}
+function buildPackage() {
+  const qs = {};
+  forms.forEach(f => f.questions.forEach(q => {
+    if (qs[q.id]) return;
+    const b = bank.find(x => x.id === q.id);
+    qs[q.id] = b ? { text: b.question, alternatives: b.alternatives, corrects: b.corrects || [b.correctAnswer].filter(Boolean), tags: b.tags || [], fixed: !!b.fixed }
+                 : { text: q.question, alternatives: q.alternatives.map(a => ({ letter: a.orig || a.letter, text: a.text })), corrects: q.corrects || [q.correctAnswer].filter(Boolean), tags: [] };
+  }));
+  return {
+    type: 'calificador-jmv/examen', version: 1,
+    examId: forms.examId, title: $('tituloInput').value, date: $('fechaInput').value,
+    created: new Date().toISOString(), seed: forms.seed || '',
+    sheet: { kind: 'own', plan: forms.plan },
+    grading: { max: 5, min: 0.1, decimals: 1, pass: 3, multi: 'any', penalty: 0, blankCounts: false },
+    questions: qs,
+    forms: forms.map(f => ({
+      index: f.index, name: f.name, code: f.code || '',
+      items: f.questions.map((q, i) => ({
+        pos: i + 1, id: q.id,
+        key: itemKeyFromBank(q),
+        map: Object.fromEntries(q.alternatives.map(a => [a.letter, a.orig || a.letter]))   // letra impresa → letra en el banco
+      }))
+    }))
+  };
+}
+$('dlPkgBtn').addEventListener('click', () => {
+  const pk = buildPackage();
+  download(`${fileBase()}_examen${pk.examId}.json`, JSON.stringify(pk), 'application/json');
+});
+
+/* ---------- Enviar el examen al calificador (mismo almacenamiento de la app) ---------- */
+const CAL_DEFAULT_CFG = { max: 5, min: 0.1, decimals: 1, pass: 3, scale: 'lineal', multi: 'any', double: 'wrong', penalty: 0, questions: {} };
+function openCalDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('calificador-jmv', 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      d.createObjectStore('exams', { keyPath: 'examId' });
+      d.createObjectStore('courses', { keyPath: 'id' });
+      const s = d.createObjectStore('scans', { keyPath: 'id' }); s.createIndex('exam', 'examId');
+      d.createObjectStore('blobs');
+    };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+$('sendCalBtn').addEventListener('click', async () => {
+  try {
+    const pk = buildPackage(), db = await openCalDB();
+    const old = await new Promise(res => { const q = db.transaction('exams').objectStore('exams').get(pk.examId); q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
+    if (old && !confirm(`El examen n.º ${pk.examId} ya está en el calificador. ¿Reemplazarlo? (se conservan sus hojas escaneadas y su configuración)`)) return;
+    const rec = { examId: pk.examId, pkg: pk, config: old ? old.config : JSON.parse(JSON.stringify(Object.assign({}, CAL_DEFAULT_CFG, pk.grading || {}, { questions: {} }))), courseId: old ? old.courseId : null, created: new Date().toISOString() };
+    await new Promise((res, rej) => { const tx = db.transaction('exams', 'readwrite'); tx.objectStore('exams').put(rec); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    db.close();
+    localStorage.setItem('cal_exam', pk.examId);
+    if (window.parent !== window) window.parent.postMessage({ type: 'cal-exam-added', examId: pk.examId, title: pk.title }, '*');
+    setStatus($('outStatus'), `✓ Examen “${pk.title}” (n.º ${pk.examId}, ${pk.forms.length} formas) cargado en el calificador. Asígnale un curso en 🗂️ Exámenes y ya puedes escanear.`);
+  } catch (e) { setStatus($('outStatus'), 'No se pudo cargar en el calificador: ' + e.message, true); }
+});
+/* =========================================================
+   INICIO
+   ========================================================= */
+CFG_FIELDS.concat(CFG_CHECKS).forEach(id => $(id).addEventListener('change', saveCfg));
+$('qPerForm').addEventListener('input', () => renderSheetInfo());
+loadCfg(); loadBank(); loadSheet();
+renderSheetInfo(); renderBank();
+</script>
+<div style="text-align:center;color:#667085;font-size:12px;margin:18px 0;">Generador de quices y parciales · desarrollado por JMV</div>
+</body>
+</html>
