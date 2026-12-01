@@ -86,6 +86,13 @@
   .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:84px; background:#222; color:#fff; padding:9px 14px; border-radius:20px; font-size:13.5px; z-index:30; max-width:92%; text-align:center; }
   details summary { cursor:pointer; color:var(--acc); font-size:13.5px; margin:6px 0; }
   .hidden { display:none !important; }
+  .syncb { background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:8px; padding:5px 8px; font-size:14px; margin-left:6px; cursor:pointer; white-space:nowrap; }
+  .syncb.err { background:#b42318; } .syncb.run { animation:pulse 1s infinite; } @keyframes pulse { 50% { opacity:.5; } }
+  #lockScreen { position:fixed; inset:0; z-index:100; background:linear-gradient(160deg,#1f5fa8,#163f70); display:flex; align-items:center; justify-content:center; padding:16px; }
+  .lockbox { background:#fff; border-radius:14px; padding:20px; width:min(420px,100%); max-height:94vh; overflow:auto; }
+  .lockbox label { display:flex; flex-direction:column; font-size:13px; gap:4px; margin:10px 0; }
+  .lockbox .b { width:100%; margin-top:6px; } .lockbox h2 { margin:4px 0 8px; font-size:18px; color:var(--acc); }
+  .lockic { font-size:34px; text-align:center; } .err { color:var(--bad); font-weight:600; margin-top:8px; font-size:13px; }
   label.chk { display:flex; align-items:center; gap:6px; font-size:13px; margin:4px 0; }
   .seg { display:flex; gap:4px; margin:6px 0 10px; background:#e9edf3; padding:3px; border-radius:10px; }
   .seg button { flex:1; border:0; background:none; padding:8px 4px; border-radius:8px; font-size:13px; color:#344; }
@@ -99,6 +106,7 @@
   input.cell.lo { color:var(--bad); } input.cell.hi { color:var(--ok); } input.cell.ov { background:#fff6db; }
   code { background:#eef1f5; padding:1px 5px; border-radius:4px; font-size:13px; }
   details.keyed { margin-top:6px; font-size:13px; } details.keyed summary { cursor:pointer; color:var(--acc); }
+  @media (max-width:520px) { header h1 .by { display:none; } }
   header h1 .by { font-size:11px; font-weight:400; opacity:.75; margin-left:4px; }
   .credit { text-align:center; font-size:12px; color:var(--mut); margin:18px 0 6px; }
 </style>
@@ -107,6 +115,7 @@
 <header>
   <h1 id="hdrTitle">Calificador <small class="by">por JMV</small></h1>
   <select id="examSel" title="Examen activo"></select>
+  <button id="syncBtn" class="syncb off" onclick="setView('sync')" title="Sincronización y seguridad">☁️</button>
 </header>
 <main id="view"></main>
 <div id="genWrap" style="display:none;">
@@ -526,23 +535,38 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const DB = (() => {
   let db;
   const open = () => new Promise((res, rej) => {
-    const r = indexedDB.open('calificador-jmv', 1);
+    const r = indexedDB.open('calificador-jmv', 2);
     r.onupgradeneeded = () => {
-      const d = r.result;
-      d.createObjectStore('exams', { keyPath: 'examId' });
-      d.createObjectStore('courses', { keyPath: 'id' });
-      const s = d.createObjectStore('scans', { keyPath: 'id' }); s.createIndex('exam', 'examId');
-      d.createObjectStore('blobs');
+      const d = r.result, has = n => d.objectStoreNames.contains(n);
+      if (!has('exams')) d.createObjectStore('exams', { keyPath: 'examId' });
+      if (!has('courses')) d.createObjectStore('courses', { keyPath: 'id' });
+      if (!has('scans')) { const s = d.createObjectStore('scans', { keyPath: 'id' }); s.createIndex('exam', 'examId'); }
+      if (!has('blobs')) d.createObjectStore('blobs');
+      if (!has('meta')) d.createObjectStore('meta');
     };
-    r.onsuccess = () => { db = r.result; res(); }; r.onerror = () => rej(r.error);
+    r.onblocked = () => alert('Cierra las otras pestañas del Calificador y vuelve a abrir esta.');
+    r.onsuccess = () => { db = r.result; db.onversionchange = () => { db.close(); location.reload(); }; res(); }; r.onerror = () => rej(r.error);
   });
+  const SYNCED = { exams: 'examId', courses: 'id', scans: 'id' };
   const tx = (store, mode, fn) => new Promise((res, rej) => { const t = db.transaction(store, mode), s = t.objectStore(store); const r = fn(s); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); });
   return {
     open,
     all: store => tx(store, 'readonly', s => s.getAll()),
     get: (store, k) => tx(store, 'readonly', s => s.get(k)),
-    put: (store, v, k) => tx(store, 'readwrite', s => k === undefined ? s.put(v) : s.put(v, k)),
-    del: (store, k) => tx(store, 'readwrite', s => s.delete(k)),
+    // put/del normales marcan el cambio para la sincronización; putRaw/delRaw no (los usa la sincronización)
+    put: async (store, v, k) => { if (SYNCED[store]) v.upd = Date.now(); const r = await tx(store, 'readwrite', s => k === undefined ? s.put(v) : s.put(v, k)); if (SYNCED[store] && typeof syncSoon === 'function') syncSoon(); return r; },
+    putRaw: (store, v, k) => tx(store, 'readwrite', s => k === undefined ? s.put(v) : s.put(v, k)),
+    del: async (store, k) => {
+      if (SYNCED[store]) {
+        const old = store === 'scans' ? await tx('scans', 'readonly', s => s.get(k)) : null;
+        const tomb = (await tx('meta', 'readonly', s => s.get('tomb'))) || {}; tomb[store] = tomb[store] || {};
+        tomb[store][k] = store === 'scans' ? { ts: Date.now(), ex: old ? old.examId : null } : Date.now();
+        await tx('meta', 'readwrite', s => s.put(tomb, 'tomb'));
+      }
+      const r = await tx(store, 'readwrite', s => s.delete(k)); if (SYNCED[store] && typeof syncSoon === 'function') syncSoon(); return r;
+    },
+    delRaw: (store, k) => tx(store, 'readwrite', s => s.delete(k)),
+    keys: store => tx(store, 'readonly', s => s.getAllKeys()),
     byExam: examId => tx('scans', 'readonly', s => s.index('exam').getAll(examId)),
   };
 })();
@@ -660,6 +684,7 @@ async function saveRead(r, imageData, source) {
     Date.now() - Date.parse(o.ts) < 120000 && JSON.stringify(o.items.map(i => i.marked)) === JSON.stringify(scan.items.map(i => i.marked))) : null;
   if (same) { scan.id = same.id; scan.edits = same.edits; }
   await DB.put('blobs', blob, scan.id);
+  await queuePhoto(scan.id);
   await DB.put('scans', scan);
   if (st.examId !== r.examId) { st.examId = r.examId; localStorage.setItem('cal_exam', st.examId); renderExamSel(); }
   st.scans = await DB.byExam(st.examId);
@@ -673,6 +698,7 @@ async function saveRead(r, imageData, source) {
 window.addEventListener('message', async ev => {
   const m = ev.data || {};
   if (m.type === 'cal-exam-added') {
+    syncSoon(1500);
     st.examId = m.examId; try { localStorage.setItem('cal_exam', m.examId); } catch (e) {}
     await loadAll();
     toast(`Examen “${m.title || m.examId}” cargado. Ve a 🗂️ Exámenes para asignarle curso, o a 📷 Escanear.`);
@@ -690,7 +716,7 @@ function render() {
     const fr = document.getElementById('genFrame'); if (!fr.src) fr.src = 'gen.html';
     return;
   }
-  ({ scan: vScan, results: vResults, stats: vStats, exams: vExams, courses: vCourses }[st.view] || vScan)();
+  ({ scan: vScan, results: vResults, stats: vStats, exams: vExams, courses: vCourses, sync: vSync }[st.view] || vScan)();
 }
 const needExam = () => st.exams.length ? '' : `<div class="card empty">No hay exámenes cargados.<br><br><button class="b" onclick="setView('exams')">Cargar un paquete de examen</button><div class="mut" style="margin-top:8px;">Créalo en la pestaña ✏️ Generar (botón “➕ Cargar en el calificador”) o abre aquí un paquete .json descargado del generador en otro dispositivo.</div></div>`;
 
@@ -872,7 +898,8 @@ function vResults() {
 let rv = null;
 async function openReview(id, queue) {
   const s = st.scans.find(x => x.id === id); if (!s) return;
-  const blob = await DB.get('blobs', id);
+  let blob = await DB.get('blobs', id);
+  if (!blob) { toast('Trayendo la foto desde Dropbox…'); blob = await fetchPhoto(id); }
   const img = new Image(); if (blob) img.src = URL.createObjectURL(blob);
   rv = { s, img, queue: queue || (rv && rv.queue) || null };
   if (blob) await img.decode().catch(() => {});
@@ -1069,6 +1096,15 @@ async function applyBankDiffs(e, diffs) {
   }
   await DB.put('exams', e);
 }
+/* Agrupa el acierto por tema (o área) del banco: ¿qué se entendió menos? */
+const temaOf = q => (q && (q.tema || q.area)) || '';
+function temaCard(e, S) {
+  const by = {};
+  S.items.forEach(o => { const tm = temaOf(e.pkg.questions[o.id]); if (!tm) return; const b = by[tm] = by[tm] || { n: 0, c: 0, q: 0 }; b.n += o.n; b.c += o.credit; b.q++; });
+  const rows = Object.entries(by).map(([tm, b]) => ({ tm, p: b.n ? b.c / b.n : 0, q: b.q })).sort((a, b) => a.p - b.p);
+  if (!rows.length) return '<div class="card"><h2>Por tema</h2><div class="mut">Clasifica las preguntas del banco por tema (✏️ Generar → 🏷️ Clasificar) para ver aquí qué temas se entendieron menos y para dar sugerencias de estudio en el portal.</div></div>';
+  return `<div class="card"><h2>Por tema</h2>${rows.map(r => `<div class="dist"><span class="lb">${esc(r.tm)} <span class="mut">(${r.q} preg.)</span></span><span class="br"><i style="width:${Math.round(r.p * 100)}%;background:${r.p < 0.5 ? 'var(--bad)' : r.p < 0.7 ? '#e0a000' : 'var(--ok)'}"></i></span><span class="pc">${Math.round(r.p * 100)} %</span></div>`).join('')}</div>`;
+}
 function vStats() {
   const v = $('#view'); if (!st.exams.length) { v.innerHTML = needExam(); return; }
   const e = exam(), S = computeStats(e, st.scans);
@@ -1088,6 +1124,7 @@ function vStats() {
     <div class="card"><h2>Por forma</h2><table class="t"><tr><th>Forma</th><th>Hojas</th><th>Promedio</th><th>Confiabilidad KR-20</th></tr>
       ${S.forms.map(f => `<tr><td>${esc(f.name)}${f.code ? ' (' + esc(f.code) + ')' : ''}</td><td>${f.n}</td><td>${fmt(f.mean, 2)}</td><td>${f.kr == null ? '<span class="mut">pocas hojas</span>' : fmt(f.kr, 2)}</td></tr>`).join('')}</table>
       <div class="mut">KR-20 cerca de 0,7 o más: el examen mide de forma consistente. Requiere ≥ 5 hojas por forma.</div></div>
+    ${temaCard(e, S)}
     <div class="card"><h2>Por pregunta del banco (ordenadas de más difícil a más fácil)</h2>
       <div class="mut">% acierto = qué tanto la respondieron bien (en todas las formas donde salió). Discriminación = si la aciertan más los que mejor les fue en el resto del examen; negativa sugiere clave errada o pregunta confusa.</div>
       ${items.map(o => { const q = e.pkg.questions[o.id] || { alternatives: [], corrects: [] }, qc = e.config.questions[o.id] || {};
@@ -1240,6 +1277,7 @@ async function saveCourse(c) { c.updated = new Date().toISOString(); await DB.pu
 const studentName = p => `${p.apellidos || ''} ${p.nombres || ''}`.trim();
 
 /* ---- columnas y valores de la planilla ---- */
+const HINTS = {};   // temas a reforzar por examen y estudiante (se calculan con las notas)
 function courseCols(c) {
   const ex = st.exams.filter(e => e.courseId === c.id).sort((a, b) => ((a.pkg.date || a.created || '') + '').localeCompare((b.pkg.date || b.created || '') + ''))
     .map(e => ({ id: 'ex' + e.examId, kind: 'exam', examId: e.examId, name: (e.pkg.title || 'Examen'), date: e.pkg.date || (e.created || '').slice(0, 10), group: (c.meta['ex' + e.examId] || {}).group ?? 'Quices', max: +e.config.max }));
@@ -1252,7 +1290,13 @@ async function courseValues(c, cols) {
     if (k.kind === 'exam') {
       const e = st.exams.find(x => x.examId === k.examId), scans = await DB.byExam(k.examId), latest = {};
       scans.forEach(s => { if (/^\d{3}$/.test(s.studentId) && (!latest[s.studentId] || latest[s.studentId].ts < s.ts)) latest[s.studentId] = s; });
-      Object.entries(latest).forEach(([l, s]) => { const g = gradeScan(e, s); if (!g.error) v[l] = g.grade; });
+      const hv = HINTS[k.id] = {};
+      Object.entries(latest).forEach(([l, s]) => {
+        const g = gradeScan(e, s); if (g.error) return; v[l] = g.grade;
+        const f = e.pkg.forms.find(x => x.index === s.formIdx), by = {};
+        f.items.forEach((it, i) => { const tm = temaOf(e.pkg.questions[it.id]); if (!tm || g.per[i].st === 'annul') return; const b = by[tm] = by[tm] || [0, 0]; b[0] += g.per[i].credit; b[1]++; });
+        hv[l] = Object.entries(by).filter(([, b]) => b[0] / b[1] < 0.6).map(([tm]) => tm);
+      });
     }
     Object.entries(c.vals[k.id] || {}).forEach(([l, x]) => { if (x != null && x !== '') v[l] = +x; });
   }
@@ -1537,6 +1581,7 @@ function tabPortal(c) {
       ${needClave ? `<div class="row"><button class="b sm" id="ptGen" ${missing ? '' : 'disabled'}>🔑 Generar claves faltantes (${missing})</button><button class="b s sm" id="ptCsv">⬇ Claves CSV (para enviarlas por correo)</button></div>
       <details><summary>Ver claves</summary><table class="t"><tr><th>N.º</th><th>Estudiante</th><th>Documento</th><th>Clave</th><th></th></tr>${c.students.map(p => `<tr><td>${p.lista}</td><td>${esc(studentName(p))}</td><td>${esc(p.documento)}</td><td><code>${pt.claves[p.lista] || '—'}</code></td><td><button class="b s sm" data-newk="${p.lista}">nueva</button></td></tr>`).join('')}</table></details>
       <div class="mut">Envía a cada estudiante solo su clave (el CSV sirve para tu combinación de correspondencia o para Memphis → ✉️ resúmenes). Si un estudiante la pierde, toca “nueva” y vuelve a publicar.</div>` : ''}
+      <div class="row"><label class="chk"><input type="checkbox" id="ptHints" ${pt.hints !== false ? 'checked' : ''}> Sugerir temas para reforzar según cada quiz (solo el nombre del tema; nunca preguntas ni respuestas)</label></div>
       <div class="row"><label>Mensaje que verán los estudiantes (opcional) <input type="text" id="ptNote" value="${esc(pt.note || '')}" placeholder="Ej.: Las notas de informes se actualizan cada viernes."></label></div></div>
     <div class="card"><h2>Publicar</h2>
       <div class="row"><button class="b" id="ptPub">🌐 Publicar notas ahora</button><button class="b s sm" id="ptDl">⬇ Descargar archivos (para subirlos a mano)</button></div>
@@ -1546,7 +1591,8 @@ function tabPortal(c) {
       <div class="row"><label>Token de GitHub (solo para ese repositorio) <input type="text" id="ptToken" value="${P.token ? '••••••••' + P.token.slice(-4) : ''}" placeholder="github_pat_…" autocomplete="off"></label></div>
       <div class="mut">El token queda guardado solo en este equipo (no va en los respaldos). Créalo en GitHub → Settings → Developer settings → Fine-grained tokens, con acceso solo al repositorio de notas y permiso “Contents: Read and write”.</div>
       <div class="row"><button class="b s sm" id="ptSave">Guardar configuración</button><button class="b w sm" id="ptForget">Olvidar token</button></div></details></div>`;
-  const save = async () => { pt.mode = $('#ptMode').value; pt.note = $('#ptNote').value; await saveCourse(c); };
+  const save = async () => { pt.mode = $('#ptMode').value; pt.note = $('#ptNote').value; pt.hints = $('#ptHints').checked; await saveCourse(c); };
+  $('#ptHints').onchange = save;
   $('#ptMode').onchange = async () => { await save(); tabPortal(c); };
   $('#ptNote').onchange = save;
   if ($('#ptGen')) $('#ptGen').onclick = async () => { c.students.forEach(p => { if (!pt.claves[p.lista]) pt.claves[p.lista] = newClave(); }); await saveCourse(c); toast('Claves generadas'); tabPortal(c); };
@@ -1556,7 +1602,7 @@ function tabPortal(c) {
     const Q = portalCfg(); Q.owner = $('#ptOwner').value.trim(); Q.repo = $('#ptRepo').value.trim() || 'notas';
     const tk = $('#ptToken').value.trim(); if (tk && !tk.startsWith('••')) Q.token = tk;
     Q.url = Q.owner ? `https://${Q.owner.toLowerCase()}.github.io/${Q.repo}/` : '';
-    savePortalCfg(Q); toast('Configuración guardada'); tabPortal(c);
+    savePortalCfg(Q); localStorage.setItem('cal_portal_upd', String(Date.now())); syncSoon(); toast('Configuración guardada'); tabPortal(c);
   };
   $('#ptForget').onclick = () => { const Q = portalCfg(); delete Q.token; savePortalCfg(Q); tabPortal(c); };
   $('#ptDl').onclick = async () => { await save(); const F = await buildPortalFiles(c); if (!F) return; const enc = new TextEncoder(); download('notas_para_subir.zip', makeZip(F.map(f => ({ name: f.path, data: typeof f.data === 'string' ? enc.encode(f.data) : f.data })))); toast('Sube el contenido del .zip a tu repositorio de notas'); };
@@ -1584,7 +1630,7 @@ async function buildPortalFiles(c) {
     if (!normDoc(p.documento)) continue;
     const S = summaryOf(c, cols, vals, p.lista);
     const rec = { nom: studentName(p), lista: p.lista, curso: c.name, act, nota: pt.note || '', max: c.max, pass: c.pass, dec: c.decimals,
-      cols: cols.map(k => ({ n: k.name, f: k.date || '', g: k.group || '', v: vals[k.id][p.lista] ?? null })),
+      cols: cols.map(k => ({ n: k.name, f: k.date || '', g: k.group || '', v: vals[k.id][p.lista] ?? null, w: (c.groups.find(x => x.name === k.group) || {}).w || null, r: pt.hints !== false && k.kind === 'exam' && (c.vals[k.id] || {})[p.lista] == null ? ((HINTS[k.id] || {})[p.lista] || []) : [] })),
       grupos: c.groups.filter(g => +g.w).map(g => ({ n: g.name, w: +g.w, avg: (S.grupos.find(x => x.n === g.name) || {}).avg ?? null })),
       acum: S.acum, lleva: S.lleva };
     const { id, key } = await portalDerive(p.documento, needClave ? pt.claves[p.lista] : '', pt.salt, PORTAL_ITER);
@@ -1611,6 +1657,383 @@ async function ghPut(Q, path, data, message) {
   else if (g.status === 404) { const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(Q.owner)}/${encodeURIComponent(Q.repo)}`, { headers: H }); if (r.status === 404) throw new Error(`No encuentro el repositorio ${Q.owner}/${Q.repo} o el token no tiene acceso a él.`); }
   const p = await fetch(url, { method: 'PUT', headers: H, body: JSON.stringify({ message, content, ...(sha ? { sha } : {}) }) });
   if (!p.ok) { const j = await p.json().catch(() => ({})); throw new Error(`GitHub respondió ${p.status}: ${j.message || ''}${p.status === 403 ? ' (el token necesita permiso Contents: Read and write)' : ''}`); }
+}
+
+/* =====================================================================
+   SEGURIDAD (clave de la app) y SINCRONIZACIÓN CIFRADA CON DROPBOX
+   - Una llave de datos aleatoria (AES-256-GCM) cifra todo lo que va a Dropbox.
+   - Esa llave se guarda envuelta con tu clave (PBKDF2-SHA256) en este equipo y en Dropbox (llave.json).
+   - Dropbox solo ve archivos cifrados. Fusión por registro (el cambio más reciente gana).
+   ===================================================================== */
+const SEC = { key: null, kid: null };
+const KDF_ITER = 310000;
+const te = new TextEncoder(), td = new TextDecoder();
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const META = { get: k => DB.get('meta', k), set: (k, v) => DB.putRaw('meta', v, k) };
+
+async function kekFrom(pass, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', te.encode(pass.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function kidOf(raw) { return b64(new Uint8Array(await crypto.subtle.digest('SHA-256', raw)).subarray(0, 9)); }
+async function makeLock(pass, raw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await kekFrom(pass, salt, KDF_ITER), raw));
+  return { v: 1, salt: b64(salt), iter: KDF_ITER, iv: b64(iv), wrapped: b64(ct), kid: await kidOf(raw), changed: new Date().toISOString() };
+}
+async function openLock(lock, pass) {   // devuelve los bytes de la llave o lanza error
+  const k = await kekFrom(pass, unb64(lock.salt), lock.iter);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(lock.iv) }, k, unb64(lock.wrapped)));
+}
+const importDEK = raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+
+/* cifrado de objetos: 'CJ1' + flag gzip + iv + datos */
+async function gz(u8, dir) {
+  if (typeof CompressionStream === 'undefined') return null;
+  const s = new Blob([u8]).stream().pipeThrough(dir ? new CompressionStream('gzip') : new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+async function encBytes(u8, compress = true) {
+  let flag = 0, body = u8;
+  if (compress) { const z = await gz(u8, true); if (z) { body = z; flag = 1; } }
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, SEC.key, body));
+  const out = new Uint8Array(4 + 12 + ct.length); out.set(te.encode('CJ1'), 0); out[3] = flag; out.set(iv, 4); out.set(ct, 16); return out;
+}
+async function decBytes(u8) {
+  if (td.decode(u8.subarray(0, 3)) !== 'CJ1') throw new Error('archivo no reconocido');
+  const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(4, 16) }, SEC.key, u8.subarray(16)));
+  if (u8[3] === 1) { const z = await gz(pt, false); if (!z) throw new Error('este navegador no puede descomprimir; actualízalo'); return z; }
+  return pt;
+}
+const encObj = async o => encBytes(te.encode(JSON.stringify(o)));
+const decObj = async u8 => JSON.parse(td.decode(await decBytes(u8)));
+
+/* ---------------- BLOQUEO DE LA APP ---------------- */
+const REMEMBER_OPTS = [[0, 'Pedir la clave cada vez que abra la app'], [1, 'Recordar en este equipo 1 día'], [7, 'Recordar en este equipo 7 días'], [30, 'Recordar en este equipo 30 días']];
+function lockScreen(html) {
+  let o = $('#lockScreen'); if (!o) { o = document.createElement('div'); o.id = 'lockScreen'; document.body.appendChild(o); }
+  o.innerHTML = `<div class="lockbox"><div class="lockic">🔒</div>${html}<div class="credit">Calificador · desarrollado por JMV</div></div>`; o.classList.remove('hidden'); return o;
+}
+async function setUnlocked(raw, days) {
+  SEC.key = await importDEK(raw); SEC.kid = await kidOf(raw);
+  const until = days ? Date.now() + days * 864e5 : 0;
+  if (days) await META.set('remember', { key: SEC.key, kid: SEC.kid, until }); else await DB.del('meta', 'remember');
+  localStorage.setItem('cal_unlock_until', String(days ? until : Date.now() + 8 * 3600e3));
+  localStorage.setItem('cal_remember_days', String(days));
+}
+function ensureUnlocked() {
+  return new Promise(async done => {
+    const lock = await META.get('lock'), rem = await META.get('remember');
+    if (lock && rem && rem.until > Date.now() && rem.kid === lock.kid) { SEC.key = rem.key; SEC.kid = rem.kid; localStorage.setItem('cal_unlock_until', String(rem.until)); return done(); }
+    const remSel = () => `<label>Al abrir <select id="lkRem">${REMEMBER_OPTS.map(([d, n]) => `<option value="${d}" ${+(localStorage.getItem('cal_remember_days') ?? 7) === d ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+    if (!lock) {
+      const o = lockScreen(`<h2>Protege el Calificador con una clave</h2>
+        <div class="mut">Con esta clave se abre la app y se cifran tus datos (exámenes, banco de preguntas, notas) antes de subirlos a Dropbox. <b>Anótala en un lugar seguro: si la olvidas, los datos de Dropbox no se pueden recuperar.</b> Si ya usas el Calificador en otro equipo, puedes poner la misma clave.</div>
+        <label>Clave (mínimo 8 caracteres) <input type="password" id="lkP1" autocomplete="new-password"></label>
+        <label>Repite la clave <input type="password" id="lkP2" autocomplete="new-password"></label>${remSel()}
+        <button class="b" id="lkGo">Crear clave y entrar</button><div class="err" id="lkErr"></div>`);
+      o.querySelector('#lkGo').onclick = async () => {
+        const p1 = $('#lkP1').value, p2 = $('#lkP2').value;
+        if (p1.length < 8) { $('#lkErr').textContent = 'Usa al menos 8 caracteres.'; return; }
+        if (p1 !== p2) { $('#lkErr').textContent = 'Las claves no coinciden.'; return; }
+        $('#lkGo').disabled = true; $('#lkGo').textContent = 'Creando…';
+        const raw = crypto.getRandomValues(new Uint8Array(32));
+        await META.set('lock', await makeLock(p1, raw)); await setUnlocked(raw, +$('#lkRem').value);
+        o.classList.add('hidden'); done();
+      };
+      return;
+    }
+    const o = lockScreen(`<h2>Calificador bloqueado</h2>
+      <label>Clave <input type="password" id="lkP" autocomplete="current-password"></label>${remSel()}
+      <button class="b" id="lkGo">Desbloquear</button><div class="err" id="lkErr"></div>
+      <details class="mut" style="margin-top:14px"><summary>Olvidé la clave</summary>La clave no se puede recuperar (nadie más la tiene, ni Dropbox ni GitHub). Si tienes la app abierta y desbloqueada en otro equipo, cámbiala allá (☁️ Sincronización → Cambiar clave) y espera a que se sincronice; aquí entrarás con la nueva.<br><br><button class="b w sm" id="lkReset">Borrar todo en este equipo y empezar de cero</button></details>`);
+    const go = async () => {
+      $('#lkGo').disabled = true; $('#lkGo').textContent = 'Verificando…';
+      try { const raw = await openLock(lock, $('#lkP').value); await setUnlocked(raw, +$('#lkRem').value); o.classList.add('hidden'); done(); }
+      catch (e) { $('#lkErr').textContent = 'Clave incorrecta.'; $('#lkGo').disabled = false; $('#lkGo').textContent = 'Desbloquear'; }
+    };
+    o.querySelector('#lkGo').onclick = go; o.querySelector('#lkP').onkeydown = e => { if (e.key === 'Enter') go(); };
+    setTimeout(() => $('#lkP') && $('#lkP').focus(), 100);
+    o.querySelector('#lkReset').onclick = async () => {
+      if (prompt('Se borrarán en este equipo todos los exámenes, hojas, cursos y el banco de preguntas. Escribe BORRAR para confirmar.') !== 'BORRAR') return;
+      for (const s of ['exams', 'courses', 'scans', 'blobs', 'meta']) { const all = await DB.keys(s); for (const k of all) await DB.delRaw(s, k); }
+      ['quizfusion_bank_v1', 'cal_unlock_until', 'cal_exam', 'cal_dbx_verifier'].forEach(k => localStorage.removeItem(k));
+      location.reload();
+    };
+  });
+}
+async function lockNow() {
+  await DB.del('meta', 'remember'); SEC.key = null; localStorage.removeItem('cal_unlock_until');
+  const fr = $('#genFrame'); if (fr) fr.removeAttribute('src');
+  location.reload();
+}
+
+/* ---------------- DROPBOX ---------------- */
+const DBX_ROOT = '/calificador';
+const DBX = { cfg: null, access: null, exp: 0 };
+async function dbxLoad() { const c = await META.get('dbx'); DBX.cfg = c && SEC.key ? await decObj(unb64(c)).catch(() => null) : null; return DBX.cfg; }
+async function dbxSave(c) { DBX.cfg = c; if (c) await META.set('dbx', b64(await encObj(c))); else await DB.del('meta', 'dbx'); }
+const dbxLinked = () => !!(DBX.cfg && DBX.cfg.refresh);
+async function pkce() {
+  const v = b64(crypto.getRandomValues(new Uint8Array(48))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const ch = b64(new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(v)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return { v, ch };
+}
+async function dbxStartAuth(appKey) {
+  const { v, ch } = await pkce(); localStorage.setItem('cal_dbx_verifier', JSON.stringify({ v, appKey }));
+  const url = `https://www.dropbox.com/oauth2/authorize?client_id=${encodeURIComponent(appKey)}&response_type=code&code_challenge=${ch}&code_challenge_method=S256&token_access_type=offline`;
+  window.open(url, '_blank', 'noopener');
+}
+async function dbxFinishAuth(code) {
+  const st0 = JSON.parse(localStorage.getItem('cal_dbx_verifier') || 'null'); if (!st0) throw new Error('Primero toca “Conectar con Dropbox”.');
+  const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams({ code: code.trim(), grant_type: 'authorization_code', code_verifier: st0.v, client_id: st0.appKey }) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error_description || j.error || 'Dropbox rechazó el código (pide uno nuevo).');
+  localStorage.removeItem('cal_dbx_verifier');
+  DBX.access = j.access_token; DBX.exp = Date.now() + (j.expires_in - 120) * 1000;
+  let who = ''; try { const a = await dbxApi('users/get_current_account', null); who = a.email || (a.name && a.name.display_name) || ''; } catch (e) {}
+  await dbxSave({ appKey: st0.appKey, refresh: j.refresh_token, who, linked: new Date().toISOString() });
+}
+async function dbxToken() {
+  if (DBX.access && Date.now() < DBX.exp) return DBX.access;
+  const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: DBX.cfg.refresh, client_id: DBX.cfg.appKey }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(r.status === 400 ? 'La conexión con Dropbox se revocó o venció: vuelve a conectarla.' : 'No se pudo renovar el acceso a Dropbox.'); e.auth = r.status === 400; throw e; }
+  DBX.access = j.access_token; DBX.exp = Date.now() + (j.expires_in - 120) * 1000; return DBX.access;
+}
+const asciiJSON = o => JSON.stringify(o).replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+async function dbxApi(ep, body) {
+  const r = await fetch('https://api.dropboxapi.com/2/' + ep, { method: 'POST', headers: { Authorization: 'Bearer ' + await dbxToken(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : null });
+  if (r.ok) return r.json();
+  const j = await r.json().catch(() => ({})); const e = new Error((j.error_summary || r.status) + ''); e.status = r.status; e.summary = j.error_summary || ''; throw e;
+}
+async function dbxDown(path) {
+  const r = await fetch('https://content.dropboxapi.com/2/files/download', { method: 'POST', headers: { Authorization: 'Bearer ' + await dbxToken(), 'Dropbox-API-Arg': asciiJSON({ path }) } });
+  if (r.status === 409) return null;
+  if (!r.ok) throw new Error('Dropbox: no se pudo descargar ' + path + ' (' + r.status + ')');
+  return new Uint8Array(await r.arrayBuffer());
+}
+async function dbxUp(path, u8, rev) {   // rev: actualizar solo si no cambió; null: crear; 'overwrite'
+  const mode = rev === 'overwrite' ? 'overwrite' : rev ? { '.tag': 'update', update: rev } : 'add';
+  const r = await fetch('https://content.dropboxapi.com/2/files/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + await dbxToken(), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': asciiJSON({ path, mode, autorename: false, mute: true }) }, body: u8 });
+  if (r.status === 409) { const e = new Error('conflicto'); e.conflict = true; throw e; }
+  if (!r.ok) throw new Error('Dropbox: no se pudo subir ' + path + ' (' + r.status + ')');
+  return (await r.json()).rev;
+}
+async function dbxList(path) {
+  const out = {};
+  try {
+    let j = await dbxApi('files/list_folder', { path, recursive: false, limit: 2000 });
+    for (;;) { j.entries.forEach(e => { if (e['.tag'] === 'file') out[e.name] = e.rev; }); if (!j.has_more) break; j = await dbxApi('files/list_folder/continue', { cursor: j.cursor }); }
+  } catch (e) { if (!/not_found/.test(e.summary || '')) throw e; }
+  return out;
+}
+
+/* ---------------- SINCRONIZACIÓN ---------------- */
+const SYNC = { busy: false, timer: null, state: 'off', msg: '', last: null, again: false };
+function setSync(state, msg) {
+  SYNC.state = state; SYNC.msg = msg || '';
+  const b = $('#syncBtn'); if (!b) return;
+  b.textContent = { off: '☁️', ok: '☁️✓', run: '⟳', err: '☁️⚠', offline: '☁️✕' }[state] || '☁️';
+  b.title = { off: 'Sincronización con Dropbox: sin conectar', ok: 'Sincronizado ' + (SYNC.last ? new Date(SYNC.last).toLocaleTimeString() : ''), run: 'Sincronizando…', err: 'Error: ' + SYNC.msg, offline: 'Sin internet: los cambios se guardan aquí y se suben al volver la conexión' }[state];
+  b.className = 'syncb ' + state;
+}
+function syncSoon(ms = 4000) { if (!dbxLinked() || !SEC.key) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncNow, ms); }
+const hashStr = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36) + s.length.toString(36); };
+const qHash = q => { const { upd, ...r } = q; return hashStr(JSON.stringify(r)); };
+async function getTomb() { const t = (await META.get('tomb')) || {}; ['exams', 'courses', 'scans', 'bank'].forEach(k => t[k] = t[k] || {}); return t; }
+
+/* une dos colecciones {id: registro}; el más reciente gana; una eliminación más reciente borra */
+function mergeColl(L, R, tomb) {
+  const M = {};
+  new Set([...Object.keys(L), ...Object.keys(R)]).forEach(id => {
+    const a = L[id], b = R[id]; const pick = !a ? b : !b ? a : ((b.upd || 0) > (a.upd || 0) ? b : a);
+    const t = tomb[id]; const tt = t && typeof t === 'object' ? t.ts : t;
+    if (tt && tt >= (pick.upd || 0)) return; M[id] = pick;
+  });
+  return M;
+}
+const sameColl = (A, B) => { const ka = Object.keys(A), kb = Object.keys(B || {}); return ka.length === kb.length && ka.every(k => B[k] && (B[k].upd || 0) === (A[k].upd || 0)); };
+const mergeTomb = (a = {}, b = {}) => { const o = { ...a }; Object.entries(b).forEach(([k, v]) => { const tv = typeof v === 'object' ? v.ts : v, to = o[k] && (typeof o[k] === 'object' ? o[k].ts : o[k]); if (!to || tv > to) o[k] = v; }); return o; };
+
+/* banco de preguntas (vive en localStorage del generador): detecta cambios locales por huella */
+async function bankForSync() {
+  let bank = []; try { bank = JSON.parse(localStorage.getItem('quizfusion_bank_v1') || '[]'); } catch (e) {}
+  const snap = (await META.get('bankSnap')) || {}, tomb = await getTomb(), now = Date.now(); let ch = false;
+  bank.forEach(q => { if (snap[q.id] !== qHash(q) || !q.upd) { if (snap[q.id] !== qHash(q)) { q.upd = now; ch = true; } else if (!q.upd) { q.upd = 1; ch = true; } } });
+  const ids = new Set(bank.map(q => q.id));
+  Object.keys(snap).forEach(id => { if (!ids.has(id) && !tomb.bank[id]) { tomb.bank[id] = now; ch = true; } });
+  if (ch) { localStorage.setItem('quizfusion_bank_v1', JSON.stringify(bank)); await META.set('tomb', tomb); }
+  return bank;
+}
+
+async function syncNow() {
+  if (!dbxLinked() || !SEC.key) { setSync('off'); return; }
+  if (SYNC.busy) { SYNC.again = true; return; }
+  if (!navigator.onLine) { setSync('offline'); return; }
+  SYNC.busy = true; setSync('run');
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) { try { await syncPass(); break; } catch (e) { if (!e.conflict || attempt === 2) throw e; } }
+    SYNC.last = Date.now(); await META.set('lastSync', SYNC.last); setSync('ok');
+  } catch (e) {
+    console.warn(e);
+    if (!navigator.onLine || /Failed to fetch|NetworkError|Load failed/i.test(e.message)) setSync('offline'); else setSync('err', e.message);
+  } finally {
+    SYNC.busy = false;
+    if (SYNC.again) { SYNC.again = false; syncSoon(1500); }
+  }
+}
+async function syncPass() {
+  const revs = (await META.get('revs')) || {};
+  const files = await dbxList(DBX_ROOT), exFiles = await dbxList(DBX_ROOT + '/examenes');
+  /* 1) llave */
+  const lock = await META.get('lock');
+  if (!files['llave.json']) await dbxUp(DBX_ROOT + '/llave.json', te.encode(JSON.stringify(lock)), null);
+  else if (revs['llave.json'] !== files['llave.json']) {
+    const rl = JSON.parse(td.decode(await dbxDown(DBX_ROOT + '/llave.json')));
+    if (rl.kid !== lock.kid) { await adoptRemoteVault(rl); return syncPass(); }
+    if (rl.changed > (lock.changed || '')) await META.set('lock', rl);   // cambiaste la clave en otro equipo
+    else if (rl.wrapped !== lock.wrapped) await dbxUp(DBX_ROOT + '/llave.json', te.encode(JSON.stringify(lock)), 'overwrite');
+  }
+  revs['llave.json'] = files['llave.json'] || revs['llave.json'];
+  /* 2) principal: cursos, banco, eliminaciones, ajustes */
+  const mark = (await META.get('mark')) || {}, t0 = Date.now();
+  let tomb = await getTomb();
+  const bankArr = await bankForSync();
+  const L = { courses: Object.fromEntries((await DB.all('courses')).map(c => [c.id, c])), bank: Object.fromEntries(bankArr.map(q => [q.id, q])), settings: { portal: (() => { const { token, ...p } = portalCfg(); return { ...p, upd: +(localStorage.getItem('cal_portal_upd') || 0) }; })() } };
+  let R = null;
+  if (files['main.enc'] && files['main.enc'] !== revs['main.enc']) R = await decObj(await dbxDown(DBX_ROOT + '/main.enc'));
+  if (R) {
+    tomb = { ...tomb, exams: mergeTomb(tomb.exams, R.tomb.exams), courses: mergeTomb(tomb.courses, R.tomb.courses), bank: mergeTomb(tomb.bank, R.tomb.bank), scans: mergeTomb(tomb.scans, R.tomb.scans) };
+    await META.set('tomb', tomb);
+  }
+  const Mc = mergeColl(L.courses, R ? R.courses : {}, tomb.courses), Mb = mergeColl(L.bank, R ? R.bank : {}, tomb.bank);
+  const sp = R && R.settings && R.settings.portal && (R.settings.portal.upd || 0) > (L.settings.portal.upd || 0) ? R.settings.portal : L.settings.portal;
+  /* aplicar en local */
+  for (const [id, c] of Object.entries(Mc)) if (!L.courses[id] || (L.courses[id].upd || 0) !== (c.upd || 0)) await DB.putRaw('courses', c);
+  for (const id of Object.keys(L.courses)) if (!Mc[id]) await DB.delRaw('courses', id);
+  const order = [...bankArr.map(q => q.id).filter(id => Mb[id]), ...Object.keys(Mb).filter(id => !L.bank[id])];
+  const newBank = order.map(id => Mb[id]);
+  if (JSON.stringify(newBank) !== JSON.stringify(bankArr)) localStorage.setItem('quizfusion_bank_v1', JSON.stringify(newBank));
+  await META.set('bankSnap', Object.fromEntries(newBank.map(q => [q.id, qHash(q)])));
+  if ((sp.upd || 0) > (L.settings.portal.upd || 0)) { const cur = portalCfg(); const { upd, ...p } = sp; savePortalCfg({ ...p, token: cur.token }); localStorage.setItem('cal_portal_upd', String(upd || 0)); }
+  /* subir si cambió algo */
+  const tombChanged = !R || ['exams', 'courses', 'bank', 'scans'].some(k => JSON.stringify(tomb[k]) !== JSON.stringify(R.tomb[k] || {}));
+  const localDirty = !R && (!files['main.enc'] || Object.values(L.courses).some(c => (c.upd || 0) > (mark.main || 0)) || bankArr.some(q => (q.upd || 0) > (mark.main || 0)) || (L.settings.portal.upd || 0) > (mark.main || 0) || ['exams', 'courses', 'bank', 'scans'].some(k => Object.values(tomb[k]).some(v => (typeof v === 'object' ? v.ts : v) > (mark.main || 0))));
+  const remoteDiffers = R && (!sameColl(Mc, R.courses) || !sameColl(Mb, R.bank) || (sp.upd || 0) !== (((R.settings || {}).portal || {}).upd || 0) || tombChanged);
+  if (localDirty || remoteDiffers) {
+    const body = await encObj({ v: 1, saved: new Date().toISOString(), courses: Mc, bank: Mb, tomb, settings: { portal: sp } });
+    revs['main.enc'] = await dbxUp(DBX_ROOT + '/main.enc', body, files['main.enc'] || null);
+  } else if (files['main.enc']) revs['main.enc'] = files['main.enc'];
+  mark.main = t0;
+  /* 3) exámenes: un archivo por examen (examen + sus hojas) */
+  const exL = Object.fromEntries((await DB.all('exams')).map(e => [String(e.examId), e]));
+  const ids = new Set([...Object.keys(exL), ...Object.keys(exFiles).map(n => n.replace(/\.enc$/, ''))]);
+  for (const id of ids) {
+    const name = id + '.enc', path = DBX_ROOT + '/examenes/' + name, et = tomb.exams[id];
+    const ett = et && typeof et === 'object' ? et.ts : et;
+    const le = exL[id];
+    if (ett && (!le || ett >= (le.upd || 0))) {   // examen eliminado
+      if (le) { for (const s of await DB.byExam(+id)) { await DB.delRaw('scans', s.id); await DB.delRaw('blobs', s.id); } await DB.delRaw('exams', +id); }
+      if (exFiles[name]) await dbxApi('files/delete_v2', { path }).catch(() => {});
+      delete revs['ex' + id]; continue;
+    }
+    const scansL = Object.fromEntries((le ? await DB.byExam(+id) : []).map(s => [s.id, s]));
+    const tS = Object.fromEntries(Object.entries(tomb.scans).filter(([, v]) => v.ex === +id));
+    let RE = null;
+    if (exFiles[name] && exFiles[name] !== revs['ex' + id]) RE = await decObj(await dbxDown(path));
+    const tS2 = RE ? mergeTomb(tS, RE.tombScans || {}) : tS;
+    const Me = le && RE ? ((RE.exam.upd || 0) > (le.upd || 0) ? RE.exam : le) : (le || (RE && RE.exam));
+    const Ms = mergeColl(scansL, RE ? RE.scans : {}, tS2);
+    if (Me && (!le || (le.upd || 0) !== (Me.upd || 0))) await DB.putRaw('exams', Me);
+    for (const [sid, s] of Object.entries(Ms)) if (!scansL[sid] || (scansL[sid].upd || 0) !== (s.upd || 0)) await DB.putRaw('scans', s);
+    for (const sid of Object.keys(scansL)) if (!Ms[sid]) { await DB.delRaw('scans', sid); await DB.delRaw('blobs', sid); }
+    if (RE) { Object.entries(RE.tombScans || {}).forEach(([k, v]) => { if (!tomb.scans[k]) tomb.scans[k] = v; }); await META.set('tomb', tomb); }
+    const m = mark['ex' + id] || 0;
+    const dirty = !exFiles[name] || (!RE && ((le && (le.upd || 0) > m) || Object.values(scansL).some(s => (s.upd || 0) > m) || Object.values(tS).some(v => v.ts > m)));
+    const differs = RE && (!sameColl(Ms, RE.scans) || (Me.upd || 0) !== (RE.exam.upd || 0) || JSON.stringify(tS2) !== JSON.stringify(RE.tombScans || {}));
+    if (Me && (dirty || differs)) revs['ex' + id] = await dbxUp(path, await encObj({ v: 1, exam: Me, scans: Ms, tombScans: tS2 }), exFiles[name] || null);
+    else if (exFiles[name]) revs['ex' + id] = exFiles[name];
+    mark['ex' + id] = t0;
+  }
+  await META.set('revs', revs); await META.set('mark', mark);
+  /* 4) fotos de las hojas pendientes */
+  const q = (await META.get('imgq')) || [];
+  while (q.length) {
+    const id = q[0], blob = await DB.get('blobs', id);
+    if (blob) await dbxUp(`${DBX_ROOT}/fotos/${id}.enc`, await encBytes(new Uint8Array(await blob.arrayBuffer()), false), 'overwrite');
+    q.shift(); await META.set('imgq', q);
+  }
+  /* 5) refrescar la pantalla si llegó algo */
+  const sig = JSON.stringify([Object.keys(Mc).length, Object.keys(Mb).length, revs]);
+  if (sig !== SYNC.sig) { SYNC.sig = sig; await loadAll(); if (!$('#modal') || $('#modal').classList.contains('hidden')) { if (st.view !== 'scan' && st.view !== 'gen') render(); } }
+}
+async function adoptRemoteVault(rl) {
+  const pass = await askPass('Tu Dropbox ya tiene datos del Calificador protegidos con otra clave (la del otro equipo). Escríbela para unir este equipo a esos datos. Lo que tengas aquí se conserva y se suma.');
+  if (pass == null) throw new Error('Sincronización cancelada: falta la clave de los datos de Dropbox.');
+  let raw; try { raw = await openLock(rl, pass); } catch (e) { toast('Clave incorrecta'); return adoptRemoteVault(rl); }
+  await META.set('lock', rl); await setUnlocked(raw, +(localStorage.getItem('cal_remember_days') || 0));
+  await dbxSave(DBX.cfg);   // volver a cifrar la conexión con la llave común
+  await META.set('revs', {}); await META.set('mark', {});
+  toast('Este equipo quedó unido a tus datos de Dropbox. La clave de la app ahora es la del otro equipo.', 5000);
+}
+function askPass(msg) {
+  return new Promise(res => {
+    openBox(`<h2>🔑 Clave</h2><div class="mut">${esc(msg)}</div><div class="row"><label>Clave <input type="password" id="apP"></label></div><div class="row"><button class="b" id="apOk">Aceptar</button><button class="b s" id="apNo">Cancelar</button></div>`);
+    $('#apOk').onclick = () => { const v = $('#apP').value; closeBox(); res(v); };
+    $('#apNo').onclick = () => { closeBox(); res(null); };
+  });
+}
+async function fetchPhoto(id) {   // foto de una hoja escaneada en otro equipo
+  if (!dbxLinked()) return null;
+  try { const u8 = await dbxDown(`${DBX_ROOT}/fotos/${id}.enc`); if (!u8) return null; const b = new Blob([await decBytes(u8)], { type: 'image/jpeg' }); await DB.putRaw('blobs', b, id); return b; } catch (e) { return null; }
+}
+async function queuePhoto(id) { const q = (await META.get('imgq')) || []; if (!q.includes(id)) q.push(id); await META.set('imgq', q); }
+
+/* ---------------- PANTALLA DE SINCRONIZACIÓN ---------------- */
+async function vSync() {
+  const v = $('#view'), c = DBX.cfg, last = await META.get('lastSync'), q = (await META.get('imgq')) || [];
+  const base = location.origin + location.pathname.replace(/[^/]*$/, '');
+  v.innerHTML = `
+    <div class="card"><h2>☁️ Sincronización con Dropbox</h2>
+      ${dbxLinked() ? `<div class="row"><span class="pill g">Conectado${c.who ? ': ' + esc(c.who) : ''}</span><span class="pill">${SYNC.state === 'ok' ? 'al día' : SYNC.state === 'offline' ? 'sin internet (se sube al volver)' : SYNC.state === 'err' ? '⚠ ' + esc(SYNC.msg) : SYNC.state === 'run' ? 'sincronizando…' : ''}</span>${last ? `<span class="pill">última: ${new Date(last).toLocaleString()}</span>` : ''}${q.length ? `<span class="pill y">${q.length} foto(s) por subir</span>` : ''}</div>
+        <div class="row"><button class="b" id="syGo">⟳ Sincronizar ahora</button><button class="b w sm" id="syOff">Desconectar este equipo</button></div>
+        <div class="mut">Se sincroniza solo: al abrir la app, unos segundos después de cada cambio, al volver la conexión y cada 2 minutos. Todo va cifrado con tu clave a la carpeta <code>${DBX_ROOT}</code> de tu Dropbox (dentro de “Aplicaciones” si la app de Dropbox es de tipo carpeta de aplicación).</div>`
+      : `<div class="mut">Conecta este equipo a tu Dropbox para tener los mismos exámenes, banco de preguntas, cursos y notas en el PC y en el celular. Se hace una vez en cada equipo.</div>
+        <div class="row"><label>App key de Dropbox <input type="text" id="syKey" value="${esc((JSON.parse(localStorage.getItem('cal_dbx_verifier') || '{}').appKey) || localStorage.getItem('cal_dbx_appkey') || '')}" placeholder="xxxxxxxxxxxxxxx" autocomplete="off"></label></div>
+        <div class="row"><button class="b" id="syAuth">1) Conectar con Dropbox ↗</button></div>
+        <div class="row"><label>2) Pega aquí el código que te muestra Dropbox <input type="text" id="syCode" autocomplete="off"></label></div>
+        <div class="row"><button class="b" id="syFin">3) Terminar conexión</button></div>
+        <details class="mut"><summary>¿Dónde saco la App key? (una sola vez)</summary>
+          En <b>dropbox.com/developers/apps</b> → Create app → Scoped access → App folder → nombre (p. ej. “Calificador-JMV”). En la pestaña <b>Permissions</b> marca files.metadata.read, files.content.write y files.content.read → Submit. En <b>Settings</b> copia el “App key” (no necesitas el secret ni el redirect). Puedes usar la misma App key en todos tus equipos.</details>`}
+    </div>
+    <div class="card"><h2>🔒 Seguridad</h2>
+      <div class="row"><label>Al abrir <select id="syRem">${REMEMBER_OPTS.map(([d, n]) => `<option value="${d}" ${+(localStorage.getItem('cal_remember_days') || 0) === d ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <div class="row"><button class="b s sm" id="syLock">🔒 Bloquear ahora</button><button class="b s sm" id="syPass">Cambiar la clave</button></div>
+      <div class="mut">La clave abre la app en este equipo y cifra lo que va a Dropbox. Los estudiantes nunca ven el banco ni los exámenes: no están en GitHub ni en la página de notas. En este equipo los datos quedan en el almacenamiento del navegador; protege también el celular/PC con su propio bloqueo.</div></div>
+    <div class="credit">Calificador · desarrollado por JMV</div>`;
+  if (dbxLinked()) {
+    $('#syGo').onclick = async () => { await syncNow(); vSync(); };
+    $('#syOff').onclick = async () => { if (!confirm('¿Desconectar este equipo de Dropbox? Tus datos quedan aquí y en Dropbox; solo deja de sincronizar.')) return; await dbxSave(null); await META.set('revs', {}); setSync('off'); vSync(); };
+  } else {
+    $('#syAuth').onclick = async () => { const k = $('#syKey').value.trim(); if (!k) { toast('Pega la App key'); return; } localStorage.setItem('cal_dbx_appkey', k); await dbxStartAuth(k); toast('Autoriza en Dropbox, copia el código y pégalo aquí', 5000); };
+    $('#syFin').onclick = async () => {
+      const code = $('#syCode').value.trim(); if (!code) { toast('Pega el código de Dropbox'); return; }
+      $('#syFin').disabled = true;
+      try { await dbxFinishAuth(code); toast('Dropbox conectado. Sincronizando…'); await syncNow(); vSync(); }
+      catch (e) { alert(e.message); $('#syFin').disabled = false; }
+    };
+  }
+  $('#syRem').onchange = async () => { const d = +$('#syRem').value; localStorage.setItem('cal_remember_days', String(d)); const lock = await META.get('lock'); if (d) { const until = Date.now() + d * 864e5; await META.set('remember', { key: SEC.key, kid: lock.kid, until }); localStorage.setItem('cal_unlock_until', String(until)); } else await DB.del('meta', 'remember'); toast('Guardado'); };
+  $('#syLock').onclick = lockNow;
+  $('#syPass').onclick = async () => {
+    const old = await askPass('Escribe tu clave actual.'); if (old == null) return;
+    const lock = await META.get('lock'); let raw; try { raw = await openLock(lock, old); } catch (e) { toast('Clave actual incorrecta'); return; }
+    const n1 = await askPass('Nueva clave (mínimo 8 caracteres).'); if (!n1 || n1.length < 8) { toast('Mínimo 8 caracteres'); return; }
+    const n2 = await askPass('Repite la nueva clave.'); if (n1 !== n2) { toast('No coinciden'); return; }
+    await META.set('lock', await makeLock(n1, raw)); toast('Clave cambiada. Los otros equipos la tomarán al sincronizar.', 4000); syncSoon(500);
+  };
 }
 
 
@@ -1698,7 +2121,7 @@ async function importZip(buf) {
     if (!confirm(`Respaldo completo del ${(d.saved || '').slice(0, 10)}: ${d.exams.length} exámenes, ${d.courses.length} cursos, ${d.scans.length} hojas. Lo que tenga el mismo identificador en este equipo se reemplaza. ¿Restaurar?`)) return;
     for (const e of d.exams) await DB.put('exams', e);
     for (const c of d.courses) await DB.put('courses', c);
-    for (const s of d.scans) { await DB.put('scans', s); const nm = Object.keys(z).find(k => k.endsWith('_' + s.id + '.jpg')); if (nm) await DB.put('blobs', new Blob([z[nm]], { type: 'image/jpeg' }), s.id); }
+    for (const s of d.scans) { await DB.put('scans', s); const nm = Object.keys(z).find(k => k.endsWith('_' + s.id + '.jpg')); if (nm) { await DB.put('blobs', new Blob([z[nm]], { type: 'image/jpeg' }), s.id); await queuePhoto(s.id); } }
     toast(`Restaurado: ${d.exams.length} exámenes, ${d.courses.length} cursos, ${d.scans.length} hojas`); return;
   }
   if (d.type !== 'calificador-jmv/respaldo') throw new Error('No es un respaldo del calificador');
@@ -1708,7 +2131,7 @@ async function importZip(buf) {
   for (const s of d.scans) {
     await DB.put('scans', s); n++;
     const nm = Object.keys(z).find(k => k.endsWith('_' + s.id + '.jpg'));
-    if (nm) await DB.put('blobs', new Blob([z[nm]], { type: 'image/jpeg' }), s.id);
+    if (nm) { await DB.put('blobs', new Blob([z[nm]], { type: 'image/jpeg' }), s.id); await queuePhoto(s.id); }
   }
   st.examId = d.exam.examId; localStorage.setItem('cal_exam', st.examId);
   toast(`Respaldo restaurado: ${n} hojas`);
@@ -1718,8 +2141,15 @@ async function importZip(buf) {
 (async () => {
   await DB.open();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  await ensureUnlocked();
+  await dbxLoad(); setSync(dbxLinked() ? 'run' : 'off');
   await loadAll();
   setView(st.exams.length ? 'scan' : 'exams');
+  syncSoon(300);
+  setInterval(() => { if (document.visibilityState === 'visible') syncSoon(10); }, 120000);
+  addEventListener('online', () => syncSoon(500)); addEventListener('offline', () => setSync('offline'));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncSoon(300); });
+  addEventListener('storage', ev => { if (ev.key === 'quizfusion_bank_v1') syncSoon(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>

@@ -30,13 +30,38 @@ B. TOKEN PARA PUBLICAR NOTAS (una vez por equipo desde el que publiques)
    usuario de GitHub, repositorio "notas", pega el token → Guardar.
    El token queda solo en ese equipo; si lo pierdes o vence, creas otro. No sirve para nada más que el repositorio de notas.
 
+B2. CLAVE DE LA APP Y DROPBOX (una vez en cada equipo)
+------------------------------------------------------
+1. Al abrir por primera vez, la app pide crear una clave (mínimo 8 caracteres). Anótala: sin ella no se
+   recuperan los datos de Dropbox. Elige si la pide siempre o la recuerda 1, 7 o 30 días en ese equipo.
+2. App de Dropbox (solo la primera vez): dropbox.com/developers/apps → Create app → Scoped access → App folder
+   → nombre (p. ej. Calificador-JMV) → Permissions: files.metadata.read, files.content.write,
+   files.content.read → Submit → Settings: copia el "App key".
+3. En la app: botón ☁️ (arriba a la derecha) → pega la App key → "1) Conectar con Dropbox" → autoriza →
+   copia el código que muestra Dropbox → pégalo → "3) Terminar conexión".
+4. En el segundo equipo (celular): crea una clave cualquiera, conecta Dropbox igual y, cuando lo pida,
+   escribe la clave del primer equipo; desde ahí ambos usan esa clave.
+Se sincroniza solo (al abrir, tras cada cambio, al volver internet y cada 2 min). Sin internet se trabaja
+igual y se sube al reconectar. Todo va cifrado; en Dropbox nada es legible.
+
 C. INSTALAR
 -----------
 - PC (Chrome/Edge/Brave): abre la dirección → ícono de instalar en la barra de direcciones.
 - Android: menú ⋮ → "Instalar app".   - iPhone/iPad: en Safari → Compartir → "Agregar a inicio".
 - Acepta el permiso de cámara la primera vez. Después funciona sin internet (salvo publicar notas).
+- Navegador: en el PC Chrome, Edge o Brave; en Android Chrome (o Brave); en iPhone/iPad Safari. Cada
+  navegador guarda sus propios datos: usa siempre el mismo en cada equipo (la sincronización los une).
 
-D. PASAR TU BANCO DE PREGUNTAS ACTUAL (una vez)
+D. BANCO DE PREGUNTAS
+--------------------
+- Un solo banco central, clasificable por Banco/colección, Área, Tema, Curso y Dificultad
+  (🏷️ Clasificar las preguntas visibles, ✏️ en cada pregunta, o líneas "#tema: …" al pegar).
+- Filtra arriba del banco; "Usar solo las preguntas que se ven" arma el examen solo con esas.
+- 📊 Banco a Excel (CSV) exporta con la clasificación y se vuelve a importar igual.
+- El tema de cada pregunta alimenta 📊 Estadística → "Por tema" y las sugerencias "📚 Repasa: …" del portal
+  (solo nombres de temas; nunca preguntas ni respuestas).
+
+D2. PASAR TU BANCO DE PREGUNTAS ACTUAL (una vez)
 -----------------------------------------------
 Generador viejo → "💾 Respaldo JSON" → en la app nueva: ✏️ Generar → Importar archivo(s) → ese .json.
 El banco vive en el navegador del PC (nunca se sube a GitHub). Descarga un 💾 Respaldo JSON de vez en cuando.

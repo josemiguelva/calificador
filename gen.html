@@ -33,6 +33,13 @@
   details summary { cursor:pointer; font-size:12.5px; color:var(--acc); margin:4px 0; }
 
   /* Banco */
+  .fbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0; }
+  .fbar select, .fbar input { width:auto; min-width:110px; max-width:190px; }
+  .chip { display:inline-block; font-size:11px; padding:1px 7px; border-radius:9px; background:#eef2f8; color:#33415c; margin:2px 4px 0 0; font-weight:500; }
+  .chip.d1 { background:#e3f5e8; } .chip.d2 { background:#fff3d6; } .chip.d3 { background:#fde4e4; }
+  .ovl { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:50; padding:12px; }
+  .ovl .box { background:#fff; border-radius:12px; padding:16px; width:min(720px,100%); max-height:92vh; overflow:auto; }
+  .ovl textarea { min-height:200px; }
   .bank-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:10px 0 6px; }
   .bank-stats { font-size:13px; }
   .bank-stats b { color:var(--acc); }
@@ -99,7 +106,7 @@
 <body>
 <div class="app">
   <h1>Generador de quices y parciales</h1>
-  <p class="sub">Todo corre en tu navegador (sin servidor). El banco y la configuración se guardan en este navegador.</p>
+  <p class="sub">El banco se guarda en este equipo y, si conectaste Dropbox en el Calificador, se sincroniza cifrado con tus otros equipos (también funciona sin internet).</p>
 
   <!-- ===================== 1. BANCO ===================== -->
   <div class="card">
@@ -123,6 +130,7 @@ c) Todas las anteriores"></textarea>
       <div>
         <button class="acc" id="addBtn">➕ Agregar al banco</button>
         <button class="sec" id="exportBankBtn">💾 Respaldo JSON</button>
+        <button class="sec" id="exportBankCsvBtn">📊 Banco a Excel (CSV)</button>
         <button class="sec" id="exportBankXmlBtn">📤 Banco a Moodle XML</button>
         <button class="warn" id="clearBankBtn">🗑️ Vaciar banco</button>
       </div>
@@ -135,17 +143,34 @@ c) Todas las anteriores"></textarea>
         • <code>[FIJA]</code> en el enunciado → la pregunta aparece en <b>todas</b> las formas (también con la casilla 📌 del banco).<br>
         • Alternativas tipo “Todas/Ninguna de las anteriores”, “Ambas…”, “all/none of the above” se mantienen <b>siempre al final</b> al mezclar.<br>
         • Formato en el texto: <code>H_{2}O</code> → subíndice, <code>H^{+}</code> → superíndice, <code>**negrita**</code>.<br>
-        • CSV: <code>Pregunta,Opcion_A,…,Respuesta_Correcta</code> (el exportado por el Gestor). XML: Moodle multichoice.
+        • CSV: <code>Pregunta,Opcion_A,…,Respuesta_Correcta</code> (el exportado por el Gestor), o el de “Banco a Excel” (con Banco, Área, Tema, Curso, Dificultad). XML: Moodle multichoice.<br>
+        • Clasificar al pegar: una línea <code>#tema: Enzimas</code>, <code>#area: Proteínas</code>, <code>#curso: Lab. Bioquímica</code>, <code>#banco: Parcial 1</code> o <code>#dificultad: media</code> se aplica a las preguntas que vienen debajo.
       </div>
     </details>
 
     <div class="bank-head">
       <div class="bank-stats" id="bankStats"></div>
       <div>
-        <input type="text" id="bankFilter" placeholder="Filtrar…" style="width:180px;">
         <button class="sec" id="unpinAllBtn">Quitar todas las 📌</button>
       </div>
     </div>
+    <div class="fbar" id="fbar">
+      <input type="text" id="bankFilter" placeholder="🔎 Buscar texto…">
+      <select id="fBanco"></select><select id="fArea"></select><select id="fTema"></select><select id="fCurso"></select><select id="fDif"></select>
+      <button class="sec" id="fClear">✕ Limpiar</button>
+      <span class="hint" id="fCount"></span>
+    </div>
+    <details id="bulkBox"><summary>🏷️ Clasificar las preguntas que se ven ahora (banco, área, tema, curso, dificultad)</summary>
+      <div class="row">
+        <label>Banco / colección <input type="text" id="bBanco" list="lBanco" placeholder="(sin cambio)"></label>
+        <label>Área <input type="text" id="bArea" list="lArea" placeholder="(sin cambio)"></label>
+        <label>Tema <input type="text" id="bTema" list="lTema" placeholder="(sin cambio)"></label>
+        <label>Curso <input type="text" id="bCurso" list="lCurso" placeholder="(sin cambio)"></label>
+        <label class="narrow">Dificultad <select id="bDif"><option value="">(sin cambio)</option><option value="1">Fácil</option><option value="2">Media</option><option value="3">Difícil</option></select></label>
+      </div>
+      <div class="row"><button class="acc" id="bulkBtn">Aplicar a las preguntas visibles</button><span class="hint">Lo que dejes vacío no cambia. Escribe “-” para borrar un campo.</span></div>
+    </details>
+    <datalist id="lBanco"></datalist><datalist id="lArea"></datalist><datalist id="lTema"></datalist><datalist id="lCurso"></datalist>
     <div class="bank" id="bankList"></div>
   </div>
 
@@ -188,6 +213,9 @@ c) Todas las anteriores"></textarea>
         <input type="text" id="seedInput" placeholder="vacío = nueva">
       </label>
       <label class="narrow">&nbsp;<button class="sec" type="button" id="newSeedBtn">🎲 Nueva semilla</button></label>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="useFiltered" checked> Usar solo las preguntas que se ven con los filtros del banco <span class="hint" id="poolInfo"></span></label>
     </div>
     <div class="row">
       <label class="chk"><input type="checkbox" id="gapsChk" checked> Repartir alternativas en todas las letras de la hoja (con huecos, p. ej. B y D)</label>
@@ -314,6 +342,9 @@ function loadSheet() {}
 /* =========================================================
    PARSERS (del Gestor, ampliados)
    ========================================================= */
+const META = ['banco', 'area', 'tema', 'curso', 'dif'];
+const DIF_N = { '1': 'Fácil', '2': 'Media', '3': 'Difícil' };
+function difCode(v) { const s = String(v || '').toLowerCase(); return /^1|f[aá]cil|baja|easy/.test(s) ? '1' : /^3|dif[ií]cil|alta|hard/.test(s) ? '3' : /^2|media|medio|intermedia/.test(s) ? '2' : ''; }
 function normQ(q) {
   if (!q || !q.question || !Array.isArray(q.alternatives)) return null;
   const alts = q.alternatives.filter(a => a && String(a.text || '').trim());
@@ -323,7 +354,8 @@ function normQ(q) {
   const remapped = alts.map((a, i) => ({ letter: LETTERS[i], text: String(a.text).trim() }));
   const corrects = remapped.filter(a => cTexts.includes(a.text)).map(a => a.letter);
   return { id: q.id || uid(), question: String(q.question).trim(), alternatives: remapped,
-           correctAnswer: corrects[0] || null, corrects, fixed: !!q.fixed, tags: q.tags || [] };
+           correctAnswer: corrects[0] || null, corrects, fixed: !!q.fixed, tags: q.tags || [],
+           ...Object.fromEntries(META.filter(k => q[k] != null && q[k] !== '').map(k => [k, String(q[k]).trim()])), ...(q.upd ? { upd: q.upd } : {}) };
 }
 function extractFixed(text) {
   const fixed = /\[\s*FIJA\s*\]/i.test(text);
@@ -381,6 +413,20 @@ function parseCSV(content, sep = ',') {
   const lines = content.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
   if (!lines.length) return [];
   const first = parseCSVLine(lines[0], sep);
+  if (first.length < 3 && sep === ',') { const f2 = parseCSVLine(lines[0], ';'); if (f2.length >= 3) return parseCSV(content, ';'); }
+  const H = first.map(h => h.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+  if (H.includes('pregunta') && H.some(h => ['tema', 'area', 'banco', 'curso', 'dificultad'].includes(h))) {   // formato “Banco a Excel”
+    const ix = k => H.indexOf(k), out = [];
+    for (let i = 1; i < lines.length; i++) {
+      const c = parseCSVLine(lines[i], sep); const qt = (c[ix('pregunta')] || '').trim(); if (!qt) continue;
+      const alts = []; for (const L of LETTERS) { const j = H.indexOf(L.toLowerCase()); if (j >= 0 && (c[j] || '').trim()) alts.push({ letter: L, text: c[j].trim() }); }
+      const cor = (c[ix('correctas')] ?? c[ix('correcta')] ?? '').toUpperCase().match(/[A-J]/g) || [];
+      const q = normQ({ id: ix('id') >= 0 && c[ix('id')] ? c[ix('id')].trim() : undefined, question: qt, alternatives: alts, corrects: cor, correctAnswer: cor[0], fixed: /^(s[ií]|x|1|true)$/i.test((c[ix('fija')] || '').trim()),
+        banco: c[ix('banco')], area: c[ix('area')], tema: c[ix('tema')], curso: c[ix('curso')], dif: difCode(c[ix('dificultad')]) });
+      if (q) out.push(q);
+    }
+    return out;
+  }
   const hdr = /pregunta|question|enunciado/i.test(first[0] || '') || !/^[A-J]$/i.test((first[first.length - 1] || '').trim());
   const out = [];
   for (let i = hdr ? 1 : 0; i < lines.length; i++) {
@@ -465,14 +511,38 @@ function bankStatsText() {
   return `<b>${bank.length}</b> preguntas · <b>${fixedN}</b> fijas (📌 en todas las formas) · <b>${bank.length - fixedN}</b> rotativas` +
          (noAns ? ` · <span class="badge">${noAns} sin respuesta</span>` : '');
 }
+const FSEL = { banco: 'fBanco', area: 'fArea', tema: 'fTema', curso: 'fCurso', dif: 'fDif' };
+const FLBL = { banco: 'Banco', area: 'Área', tema: 'Tema', curso: 'Curso', dif: 'Dificultad' };
+function fillFilters() {
+  META.forEach(k => {
+    const sel = $(FSEL[k]), cur = sel.value, vals = [...new Set(bank.map(q => q[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+    const none = bank.some(q => !q[k]);
+    sel.innerHTML = `<option value="">${FLBL[k]}: todos</option>` + vals.map(v => `<option value="${esc(v)}">${esc(k === 'dif' ? DIF_N[v] || v : v)}</option>`).join('') + (none ? `<option value="∅">${FLBL[k]}: sin asignar</option>` : '');
+    sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
+    if (k !== 'dif') $('l' + k[0].toUpperCase() + k.slice(1)).innerHTML = vals.map(v => `<option value="${esc(v)}">`).join('');
+  });
+}
+function matchesFilter(q) {
+  const f = $('bankFilter').value.trim().toLowerCase();
+  if (f && !(q.question + ' ' + q.alternatives.map(a => a.text).join(' ') + ' ' + META.map(k => q[k] || '').join(' ')).toLowerCase().includes(f)) return false;
+  return META.every(k => { const v = $(FSEL[k]).value; return !v || (v === '∅' ? !q[k] : q[k] === v); });
+}
+const filterActive = () => !!$('bankFilter').value.trim() || META.some(k => $(FSEL[k]).value);
+function poolBank() { return $('useFiltered').checked && filterActive() ? bank.filter(matchesFilter) : bank; }
+function updatePoolInfo() {
+  const n = bank.filter(matchesFilter).length;
+  $('fCount').textContent = filterActive() ? `${n} de ${bank.length} preguntas visibles` : '';
+  $('poolInfo').textContent = filterActive() ? `(${$('useFiltered').checked ? n : bank.length} preguntas disponibles)` : '(sin filtros: todo el banco)';
+}
 function renderBank() {
   $('bankStats').innerHTML = bankStatsText();
-  const f = $('bankFilter').value.trim().toLowerCase();
+  fillFilters(); updatePoolInfo();
+  const f = '';
   const list = $('bankList');
   if (!bank.length) { list.innerHTML = '<div class="bq" style="display:block;color:#888;text-align:center;padding:30px;">El banco está vacío. Pega preguntas arriba o importa un archivo.</div>'; return; }
   const K = sheetK();
   list.innerHTML = bank.map((q, i) => {
-    if (f && !(q.question + ' ' + q.alternatives.map(a => a.text).join(' ')).toLowerCase().includes(f)) return '';
+    if (!matchesFilter(q)) return '';
     const warn = (!q.correctAnswer ? '<span class="badge">sin respuesta</span>' : '') +
                  (q.alternatives.length > K ? `<span class="badge">${q.alternatives.length} opciones &gt; ${K} de la hoja</span>` : '') +
                  (q.alternatives.length < 2 ? '<span class="badge y">1 sola opción</span>' : '') +
@@ -480,6 +550,7 @@ function renderBank() {
     return `<div class="bq ${q.fixed ? 'fixed' : ''}">
       <div class="num">${i + 1}</div>
       <div><div class="stem">${rich(q.question)} ${warn}</div>
+        <div>${META.filter(k => q[k]).map(k => `<span class="chip ${k === 'dif' ? 'd' + q[k] : ''}" title="${FLBL[k]}">${esc(k === 'dif' ? DIF_N[q[k]] || q[k] : q[k])}</span>`).join('')}</div>
         ${q.alternatives.map(a => `<span class="alt ${(q.corrects || []).includes(a.letter) ? 'ok' : ''}" data-id="${q.id}" data-l="${a.letter}" title="Clic: única correcta · Ctrl/⌘+clic: agregar o quitar otra correcta">${a.letter}) ${rich(a.text)}</span>`).join('')}
       </div>
       <div class="tools">
@@ -508,16 +579,54 @@ $('bankList').addEventListener('change', e => {
 function editQ(id) {
   const q = bank.find(x => x.id === id); if (!q) return;
   const block = `1) ${q.question}${q.fixed ? ' [FIJA]' : ''}\n` + q.alternatives.map(a => `${a.letter}) ${(q.corrects || []).includes(a.letter) ? '##' : ''}${a.text}`).join('\n');
-  const t = prompt('Edita la pregunta completa (usa ## para la correcta; Enter guarda). Para varias líneas, edítala en el cuadro de texto y vuelve a agregarla.', block.replace(/\n/g, ' ⏎ '));
-  if (t === null) return;
-  const parsed = parseQuestionsText(t.replace(/\s*⏎\s*/g, '\n'));
-  if (!parsed.length) { alert('No se pudo interpretar la edición.'); return; }
-  const n = parsed[0]; n.id = q.id; Object.assign(q, n);
-  saveBank(); renderBank();
+  const o = document.createElement('div'); o.className = 'ovl';
+  o.innerHTML = `<div class="box"><h2>✏️ Editar pregunta</h2>
+    <textarea id="eqText" spellcheck="false"></textarea>
+    <div class="hint">## antes de la(s) correcta(s). Si corriges la clave de una pregunta que ya salió en un examen, el calificador te avisará para recalificar.</div>
+    <div class="row">${META.map(k => k === 'dif' ? `<label class="narrow">Dificultad <select id="eq_dif"><option value="">—</option>${Object.entries(DIF_N).map(([c, n]) => `<option value="${c}" ${q.dif === c ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : `<label>${FLBL[k]} <input type="text" id="eq_${k}" list="l${k[0].toUpperCase() + k.slice(1)}" value="${esc(q[k] || '')}"></label>`).join('')}</div>
+    <div class="row"><button class="acc" id="eqOk">Guardar</button><button class="sec" id="eqCancel">Cancelar</button></div></div>`;
+  document.body.appendChild(o); o.querySelector('#eqText').value = block;
+  o.querySelector('#eqCancel').onclick = () => o.remove();
+  o.querySelector('#eqOk').onclick = () => {
+    const parsed = parseQuestionsText(o.querySelector('#eqText').value);
+    if (!parsed.length) { alert('No se pudo interpretar la pregunta.'); return; }
+    const n = parsed[0]; n.id = q.id;
+    META.forEach(k => { const v = o.querySelector('#eq_' + k).value.trim(); if (v) n[k] = v; else delete n[k]; });
+    Object.keys(q).forEach(k => delete q[k]); Object.assign(q, n);
+    saveBank(); renderBank(); o.remove();
+  };
 }
 $('bankFilter').addEventListener('input', renderBank);
+Object.values(FSEL).forEach(id => $(id).addEventListener('change', renderBank));
+$('fClear').addEventListener('click', () => { $('bankFilter').value = ''; Object.values(FSEL).forEach(id => $(id).value = ''); renderBank(); });
+$('useFiltered').addEventListener('change', updatePoolInfo);
+$('bulkBtn').addEventListener('click', () => {
+  const vis = bank.filter(matchesFilter), set = { banco: $('bBanco').value.trim(), area: $('bArea').value.trim(), tema: $('bTema').value.trim(), curso: $('bCurso').value.trim(), dif: $('bDif').value };
+  if (!Object.values(set).some(Boolean)) { alert('Escribe al menos un campo.'); return; }
+  if (!confirm(`¿Aplicar a las ${vis.length} preguntas visibles?`)) return;
+  vis.forEach(q => META.forEach(k => { if (!set[k]) return; if (set[k] === '-') delete q[k]; else q[k] = set[k]; }));
+  ['bBanco', 'bArea', 'bTema', 'bCurso', 'bDif'].forEach(id => $(id).value = '');
+  saveBank(); renderBank();
+});
+$('exportBankCsvBtn').addEventListener('click', () => {
+  const cell = v => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const L = LETTERS.slice(0, Math.max(5, ...bank.map(q => q.alternatives.length)));
+  const rows = [['ID', 'Banco', 'Area', 'Tema', 'Curso', 'Dificultad', 'Fija', 'Pregunta', ...L, 'Correctas']];
+  bank.forEach(q => rows.push([q.id, q.banco || '', q.area || '', q.tema || '', q.curso || '', DIF_N[q.dif] || '', q.fixed ? 'sí' : '', q.question, ...L.map(x => (q.alternatives.find(a => a.letter === x) || {}).text || ''), (q.corrects || []).join(',')]));
+  download('Banco_preguntas.csv', '\uFEFF' + rows.map(r => r.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+});
+function parseWithDirectives(text) {
+  const out = [], meta = {}; let chunk = [];
+  const flush = () => { if (!chunk.length) return; parseQuestionsText(chunk.join('\n')).forEach(q => { Object.entries(meta).forEach(([k, v]) => { if (v) q[k] = v; }); out.push(q); }); chunk = []; };
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*#\s*(banco|colecci[oó]n|[aá]rea|tema|curso|dificultad)\s*:\s*(.*)$/i);
+    if (m) { flush(); const k = m[1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); const key = k.startsWith('colec') ? 'banco' : k === 'dificultad' ? 'dif' : k; meta[key] = key === 'dif' ? difCode(m[2]) : m[2].trim(); }
+    else chunk.push(line);
+  }
+  flush(); return out;
+}
 $('addBtn').addEventListener('click', () => {
-  const parsed = parseQuestionsText($('bankInput').value);
+  const parsed = parseWithDirectives($('bankInput').value);
   if (!parsed.length) { alert('No se encontraron preguntas en el texto.'); return; }
   addToBank(parsed); $('bankInput').value = '';
 });
@@ -755,17 +864,18 @@ function arrangeQuestion(q, target, K, gaps, rng) {
 
 function generateForms() {
   const st = $('genStatus');
-  if (!bank.length) { setStatus(st, 'El banco está vacío.', true); return false; }
+  const B = poolBank();
+  if (!B.length) { setStatus(st, B.length ? 'Ninguna pregunta cumple los filtros del banco.' : 'El banco está vacío.', true); return false; }
   const K = sheetK();
   const F = Math.max(1, Math.min(200, parseInt($('numForms').value, 10) || 1));
   let Q = Math.max(1, parseInt($('qPerForm').value, 10) || 12);
-  const fixed = bank.filter(q => q.fixed), pool = bank.filter(q => !q.fixed);
+  const fixed = B.filter(q => q.fixed), pool = B.filter(q => !q.fixed);
   const msgs = [];
   if (fixed.length > Q) { setStatus(st, `Hay ${fixed.length} preguntas fijas (📌) pero cada forma tiene solo ${Q} preguntas. Quita fijas o aumenta las preguntas por forma.`, true); return false; }
-  if (Q > bank.length) { msgs.push(`⚠ Pediste ${Q} preguntas por forma pero el banco tiene ${bank.length}; se usan ${bank.length}.`); Q = bank.length; }
-  const tooMany = bank.filter(q => q.alternatives.length > K);
+  if (Q > B.length) { msgs.push(`⚠ Pediste ${Q} preguntas por forma pero el banco tiene ${B.length}; se usan ${B.length}.`); Q = B.length; }
+  const tooMany = B.filter(q => q.alternatives.length > K);
   if (tooMany.length) { setStatus(st, `${tooMany.length} pregunta(s) tienen más de ${K} alternativas (las que tiene la hoja). Edítalas o usa una hoja con más opciones. Primera: “${tooMany[0].question.slice(0, 80)}…”`, true); return false; }
-  const noAns = bank.filter(q => !q.correctAnswer).length;
+  const noAns = B.filter(q => !q.correctAnswer).length;
   if (noAns && !confirm(`${noAns} pregunta(s) no tienen respuesta marcada. Saldrán sin clave. ¿Continuar?`)) return false;
 
   if (!$('seedInput').value.trim()) $('seedInput').value = randomSeedStr();
@@ -773,7 +883,7 @@ function generateForms() {
   const rng = mulberry32(hashSeed(seedStr + '|' + F + '|' + Q));
   const gaps = $('gapsChk').checked;
   const need = Q - fixed.length;
-  const usage = new Map(bank.map(q => [q.id, 0]));
+  const usage = new Map(B.map(q => [q.id, 0]));
   const codes = parseCodes($('versionCodes').value, F);
   const letters = LETTERS.slice(0, K);
   forms = [];
@@ -1084,7 +1194,7 @@ function buildPackage() {
   forms.forEach(f => f.questions.forEach(q => {
     if (qs[q.id]) return;
     const b = bank.find(x => x.id === q.id);
-    qs[q.id] = b ? { text: b.question, alternatives: b.alternatives, corrects: b.corrects || [b.correctAnswer].filter(Boolean), tags: b.tags || [], fixed: !!b.fixed }
+    qs[q.id] = b ? { text: b.question, alternatives: b.alternatives, corrects: b.corrects || [b.correctAnswer].filter(Boolean), tags: b.tags || [], fixed: !!b.fixed, ...Object.fromEntries(META.filter(k => b[k]).map(k => [k, b[k]])) }
                  : { text: q.question, alternatives: q.alternatives.map(a => ({ letter: a.orig || a.letter, text: a.text })), corrects: q.corrects || [q.correctAnswer].filter(Boolean), tags: [] };
   }));
   return {
@@ -1113,13 +1223,14 @@ $('dlPkgBtn').addEventListener('click', () => {
 const CAL_DEFAULT_CFG = { max: 5, min: 0.1, decimals: 1, pass: 3, scale: 'lineal', multi: 'any', double: 'wrong', penalty: 0, questions: {} };
 function openCalDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('calificador-jmv', 1);
+    const r = indexedDB.open('calificador-jmv');
     r.onupgradeneeded = () => {
-      const d = r.result;
-      d.createObjectStore('exams', { keyPath: 'examId' });
-      d.createObjectStore('courses', { keyPath: 'id' });
-      const s = d.createObjectStore('scans', { keyPath: 'id' }); s.createIndex('exam', 'examId');
-      d.createObjectStore('blobs');
+      const d = r.result, has = n => d.objectStoreNames.contains(n);
+      if (!has('exams')) d.createObjectStore('exams', { keyPath: 'examId' });
+      if (!has('courses')) d.createObjectStore('courses', { keyPath: 'id' });
+      if (!has('scans')) { const s = d.createObjectStore('scans', { keyPath: 'id' }); s.createIndex('exam', 'examId'); }
+      if (!has('blobs')) d.createObjectStore('blobs');
+      if (!has('meta')) d.createObjectStore('meta');
     };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
@@ -1129,7 +1240,7 @@ $('sendCalBtn').addEventListener('click', async () => {
     const pk = buildPackage(), db = await openCalDB();
     const old = await new Promise(res => { const q = db.transaction('exams').objectStore('exams').get(pk.examId); q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
     if (old && !confirm(`El examen n.º ${pk.examId} ya está en el calificador. ¿Reemplazarlo? (se conservan sus hojas escaneadas y su configuración)`)) return;
-    const rec = { examId: pk.examId, pkg: pk, config: old ? old.config : JSON.parse(JSON.stringify(Object.assign({}, CAL_DEFAULT_CFG, pk.grading || {}, { questions: {} }))), courseId: old ? old.courseId : null, created: new Date().toISOString() };
+    const rec = { examId: pk.examId, pkg: pk, config: old ? old.config : JSON.parse(JSON.stringify(Object.assign({}, CAL_DEFAULT_CFG, pk.grading || {}, { questions: {} }))), courseId: old ? old.courseId : null, created: old ? old.created : new Date().toISOString(), upd: Date.now() };
     await new Promise((res, rej) => { const tx = db.transaction('exams', 'readwrite'); tx.objectStore('exams').put(rec); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
     db.close();
     localStorage.setItem('cal_exam', pk.examId);
@@ -1142,6 +1253,13 @@ $('sendCalBtn').addEventListener('click', async () => {
    ========================================================= */
 CFG_FIELDS.concat(CFG_CHECKS).forEach(id => $(id).addEventListener('change', saveCfg));
 $('qPerForm').addEventListener('input', () => renderSheetInfo());
+/* Bloqueo: abierto suelto (fuera del Calificador) solo funciona si el Calificador está desbloqueado en este equipo */
+if (window.parent === window && !(+localStorage.getItem('cal_unlock_until') > Date.now())) {
+  document.body.innerHTML = '<div style="font-family:system-ui;max-width:460px;margin:80px auto;text-align:center;padding:20px"><h2>🔒 Generador bloqueado</h2><p>Abre el Calificador y desbloquéalo con tu clave; luego vuelve a abrir el generador.</p><p><a href="./">Ir al Calificador</a></p></div>';
+  throw new Error('bloqueado');
+}
+/* El Calificador sincroniza el banco con Dropbox: si llega una versión nueva, recargarla aquí */
+window.addEventListener('storage', ev => { if (ev.key === BANK_KEY) { loadBank(); renderBank(); } });
 loadCfg(); loadBank(); loadSheet();
 renderSheetInfo(); renderBank();
 </script>

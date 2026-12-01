@@ -27,6 +27,7 @@
   .big { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
   .big div { flex:1 1 140px; background:#f6f8fb; border-radius:10px; padding:10px; text-align:center; }
   .big b { display:block; font-size:26px; }
+  .tip { font-size:12px; color:#7a4a00; margin-top:2px; }
   .note { background:#fff7e0; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:8px; }
   footer { text-align:center; color:var(--mut); font-size:12px; padding:16px; }
 </style>
@@ -74,7 +75,8 @@ function render(r) {
     <div class="big"><div><span class="mut">${r.grupos.length ? 'Acumulada (sobre lo calificado)' : 'Promedio'}</span><b class="${cls(r.acum)}">${fmt(r.acum, d)}</b></div>${r.lleva != null ? `<div><span class="mut">Lleva (sobre el 100 %)</span><b>${fmt(r.lleva, d)}</b></div>` : ''}</div>
     ${r.grupos.length ? `<table><tr><th>Grupo</th><th>%</th><th style="text-align:right">Promedio</th></tr>${r.grupos.map(g => `<tr><td>${esc(g.n)}</td><td>${g.w} %</td><td class="v ${cls(g.avg)}">${fmt(g.avg, d)}</td></tr>`).join('')}</table>` : ''}
     <table><tr><th>Actividad</th><th>Fecha</th><th>Grupo</th><th style="text-align:right">Nota</th></tr>
-    ${r.cols.map(k => `<tr><td>${esc(k.n)}</td><td class="mut">${esc(k.f)}</td><td class="mut">${esc(k.g)}</td><td class="v ${cls(k.v)}">${k.v == null ? '<span class="mut">—</span>' : fmt(k.v, d)}</td></tr>`).join('')}</table>
+    ${r.cols.map(k => `<tr><td>${esc(k.n)}${k.r && k.r.length ? `<div class="tip">📚 Repasa: ${k.r.map(esc).join(', ')}</div>` : ''}</td><td class="mut">${esc(k.f)}</td><td class="mut">${esc(k.g)}${k.w ? ` (${k.w} %)` : ''}</td><td class="v ${cls(k.v)}">${k.v == null ? '<span class="mut">—</span>' : fmt(k.v, d)}</td></tr>`).join('')}</table>
+    ${(() => { const cnt = {}; r.cols.forEach(k => (k.r || []).forEach(t => cnt[t] = (cnt[t] || 0) + 1)); const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(x => x[0]); return top.length ? `<div class="note">📚 <b>Temas para reforzar:</b> ${top.slice(0, 6).map(esc).join(', ')}. Revisa la guía y tus apuntes de esos temas; si tienes dudas, llévalas a clase o a tutoría.</div>` : ''; })()}
     <div class="mut" style="margin-top:6px;">Notas sobre ${fmt(r.max, 1)}; se aprueba con ${fmt(r.pass, 1)}. Si ves un error, escríbele a tu profesor.</div></div>`;
 }
 $('#f').addEventListener('submit', async ev => {
