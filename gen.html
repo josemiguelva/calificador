@@ -40,6 +40,8 @@
   .ovl { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:50; padding:12px; }
   .ovl .box { background:#fff; border-radius:12px; padding:16px; width:min(720px,100%); max-height:92vh; overflow:auto; }
   .ovl textarea { min-height:200px; }
+  .hidden { display:none !important; }
+  table.spec { border-collapse:collapse; margin-top:6px; } table.spec td { padding:3px 4px; } table.spec select, table.spec input { width:auto; min-width:90px; }
   .bank-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:10px 0 6px; }
   .bank-stats { font-size:13px; }
   .bank-stats b { color:var(--acc); }
@@ -102,75 +104,46 @@
   }
   @page { size: letter; margin: 0; }
 </style>
+<link rel="stylesheet" href="katex/katex.min.css">
+<script src="katex/katex.min.js"></script><script src="katex/mhchem.min.js"></script><script src="katex/mml2omml.min.js"></script>
+<script src="datos.js"></script><script src="exporta.js"></script>
 </head>
 <body>
 <div class="app">
   <h1>Generador de quices y parciales</h1>
   <p class="sub">El banco se guarda en este equipo y, si conectaste Dropbox en el Calificador, se sincroniza cifrado con tus otros equipos (también funciona sin internet).</p>
 
-  <!-- ===================== 1. BANCO ===================== -->
+  <!-- ===================== 1. PREGUNTAS ===================== -->
   <div class="card">
-    <h2><span class="n">1</span> Banco de preguntas</h2>
-    <div class="row">
-      <label>Importar archivo(s) (TXT, CSV, TSV, XML Moodle, JSON de respaldo)
-        <input type="file" id="bankFile" accept=".txt,.csv,.tsv,.xml,.moodlexml,.json" multiple>
-      </label>
+    <h2><span class="n">1</span> Preguntas del examen</h2>
+    <div class="hint">Las preguntas se escriben, importan y clasifican en <a href="banco.html" target="_blank" id="lnkBanco">📚 Banco</a>. Aquí eliges de dónde salen para este examen. Las que están en estado “Borrador” o “Retirada” no se usan.</div>
+    <div class="row" style="margin-top:8px">
+      <label class="chk"><input type="radio" name="src" value="cart"> 🛒 Las elegidas en el Banco (<span id="nCartG">0</span>)</label>
+      <label class="chk"><input type="radio" name="src" value="filter" checked> 🔎 Por filtros</label>
+      <label class="chk"><input type="radio" name="src" value="spec"> 📐 Tabla de especificaciones</label>
     </div>
-    <textarea id="bankInput" spellcheck="false" placeholder="1) ¿Qué grupo funcional es R-OH? [FIJA]
-A) Amino
-B) ##Hidroxilo
-C) Carboxilo
-D) Sulfhidrilo
-
-2) Si el pH baja de 5 a 4, la [H^{+}]...
-a) se duplica
-b) ##aumenta 10 veces
-c) Todas las anteriores"></textarea>
-    <div class="row" style="margin-top:8px;">
-      <div>
-        <button class="acc" id="addBtn">➕ Agregar al banco</button>
-        <button class="sec" id="exportBankBtn">💾 Respaldo JSON</button>
-        <button class="sec" id="exportBankCsvBtn">📊 Banco a Excel (CSV)</button>
-        <button class="sec" id="exportBankXmlBtn">📤 Banco a Moodle XML</button>
-        <button class="warn" id="clearBankBtn">🗑️ Vaciar banco</button>
+    <div id="srcFilter">
+      <div class="fbar" id="fbar">
+        <input type="text" id="bankFilter" placeholder="🔎 Buscar texto…">
+        <select id="fCurso"></select><select id="fTema"></select><select id="fArea"></select><select id="fBanco"></select><select id="fDif"></select>
+        <select id="fView"><option value="">⭐ Vistas guardadas…</option></select>
+        <button class="sec" id="fClear">✕ Limpiar</button>
+        <span class="hint" id="fCount"></span>
       </div>
     </div>
-    <details>
-      <summary>Formato de entrada y marcas especiales</summary>
-      <div class="hint">
-        • Pregunta numerada (<code>1)</code>, <code>1.</code>, <code>(1)</code>, <code>I)</code>, <code>Pregunta 1:</code>…) y alternativas <code>A)</code>–<code>J)</code> o <code>a)</code>–<code>j)</code>.<br>
-        • Respuesta correcta: anteponer <code>##</code> a la alternativa. Puede haber <b>varias correctas</b> (varias con <code>##</code>). En el banco: clic = única correcta; Ctrl/⌘+clic = agregar otra.<br>
-        • <code>[FIJA]</code> en el enunciado → la pregunta aparece en <b>todas</b> las formas (también con la casilla 📌 del banco).<br>
-        • Alternativas tipo “Todas/Ninguna de las anteriores”, “Ambas…”, “all/none of the above” se mantienen <b>siempre al final</b> al mezclar.<br>
-        • Formato en el texto: <code>H_{2}O</code> → subíndice, <code>H^{+}</code> → superíndice, <code>**negrita**</code>.<br>
-        • CSV: <code>Pregunta,Opcion_A,…,Respuesta_Correcta</code> (el exportado por el Gestor), o el de “Banco a Excel” (con Banco, Área, Tema, Curso, Dificultad). XML: Moodle multichoice.<br>
-        • Clasificar al pegar: una línea <code>#tema: Enzimas</code>, <code>#area: Proteínas</code>, <code>#curso: Lab. Bioquímica</code>, <code>#banco: Parcial 1</code> o <code>#dificultad: media</code> se aplica a las preguntas que vienen debajo.
-      </div>
-    </details>
-
+    <div id="srcSpec" class="hidden">
+      <div class="hint">Cuántas preguntas de cada tipo lleva cada forma (p. ej. 4 de Enzimas, 3 de pH, 2 difíciles de Lípidos). Cada forma cumple la tabla con preguntas distintas; las fijas 📌 se suman aparte.</div>
+      <table class="spec" id="specT"></table>
+      <div class="row" style="margin-top:6px"><div>
+        <button class="sec" id="specAdd">＋ Fila</button>
+        <select id="specLoad" style="width:auto"><option value="">Tablas guardadas…</option></select>
+        <button class="sec" id="specSave">💾 Guardar tabla</button>
+        <span class="hint" id="specInfo"></span></div></div>
+    </div>
     <div class="bank-head">
       <div class="bank-stats" id="bankStats"></div>
-      <div>
-        <button class="sec" id="unpinAllBtn">Quitar todas las 📌</button>
-      </div>
+      <div><button class="sec" id="unpinAllBtn">Quitar las 📌 de estas</button></div>
     </div>
-    <div class="fbar" id="fbar">
-      <input type="text" id="bankFilter" placeholder="🔎 Buscar texto…">
-      <select id="fBanco"></select><select id="fArea"></select><select id="fTema"></select><select id="fCurso"></select><select id="fDif"></select>
-      <button class="sec" id="fClear">✕ Limpiar</button>
-      <span class="hint" id="fCount"></span>
-    </div>
-    <details id="bulkBox"><summary>🏷️ Clasificar las preguntas que se ven ahora (banco, área, tema, curso, dificultad)</summary>
-      <div class="row">
-        <label>Banco / colección <input type="text" id="bBanco" list="lBanco" placeholder="(sin cambio)"></label>
-        <label>Área <input type="text" id="bArea" list="lArea" placeholder="(sin cambio)"></label>
-        <label>Tema <input type="text" id="bTema" list="lTema" placeholder="(sin cambio)"></label>
-        <label>Curso <input type="text" id="bCurso" list="lCurso" placeholder="(sin cambio)"></label>
-        <label class="narrow">Dificultad <select id="bDif"><option value="">(sin cambio)</option><option value="1">Fácil</option><option value="2">Media</option><option value="3">Difícil</option></select></label>
-      </div>
-      <div class="row"><button class="acc" id="bulkBtn">Aplicar a las preguntas visibles</button><span class="hint">Lo que dejes vacío no cambia. Escribe “-” para borrar un campo.</span></div>
-    </details>
-    <datalist id="lBanco"></datalist><datalist id="lArea"></datalist><datalist id="lTema"></datalist><datalist id="lCurso"></datalist>
     <div class="bank" id="bankList"></div>
   </div>
 
@@ -215,9 +188,6 @@ c) Todas las anteriores"></textarea>
       <label class="narrow">&nbsp;<button class="sec" type="button" id="newSeedBtn">🎲 Nueva semilla</button></label>
     </div>
     <div class="row">
-      <label class="chk"><input type="checkbox" id="useFiltered" checked> Usar solo las preguntas que se ven con los filtros del banco <span class="hint" id="poolInfo"></span></label>
-    </div>
-    <div class="row">
       <label class="chk"><input type="checkbox" id="gapsChk" checked> Repartir alternativas en todas las letras de la hoja (con huecos, p. ej. B y D)</label>
       <label class="chk"><input type="checkbox" id="duplexChk" checked> Doble cara: si una forma ocupa 3, 5… páginas, añadir página en blanco</label>
     </div>
@@ -253,6 +223,7 @@ c) Todas las anteriores"></textarea>
       <button class="sec" id="dlAnsBtn" disabled>📋 Claves CSV (forma × pregunta)</button>
       <button class="sec" id="dlConsBtn" disabled>📊 CSV consolidado (pregunta × forma)</button>
       <button class="sec" id="dlXmlBtn" disabled>📤 Formas a Moodle XML</button>
+      <button class="sec" id="dlDocxBtn" disabled>📄 Formas a Word (.docx)</button>
     </div>
     <div style="margin-top:8px;">
       <button class="acc" id="sendCalBtn" disabled>➕ Cargar en el calificador</button>
@@ -287,12 +258,7 @@ const $ = id => document.getElementById(id);
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-function rich(s) {
-  return esc(s)
-    .replace(/_\{([^}]*)\}/g, '<sub>$1</sub>')
-    .replace(/\^\{([^}]*)\}/g, '<sup>$1</sup>')
-    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-}
+function rich(s) { return CJ.rich(s); }
 function plain(s) { return String(s ?? '').replace(/_\{([^}]*)\}/g, '$1').replace(/\^\{([^}]*)\}/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1'); }
 function csvCell(s) { const t = String(s ?? ''); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
 function xmlEsc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'); }
@@ -320,10 +286,9 @@ function shuffle(arr, rng) { const a = [...arr]; for (let i = a.length - 1; i > 
 /* =========================================================
    PERSISTENCIA
    ========================================================= */
-function saveBank() { try { localStorage.setItem(BANK_KEY, JSON.stringify(bank)); } catch (e) {} }
-function loadBank() {
-  try { const r = localStorage.getItem(BANK_KEY); if (r) bank = JSON.parse(r).map(normQ).filter(Boolean); } catch (e) {}
-}
+async function saveBank(q) { if (q) await DB.put('bank', q); }
+async function loadBank() { BANKMETA = await CJ.getBankMeta(); bank = (await DB.all('bank')).filter(CJ.usable); }
+let BANKMETA = null;
 const CFG_FIELDS = ['tituloInput','fechaInput','numForms','qPerForm','versionCodes','fsMax','fsMin','sheetPlacement','profileSel'];
 const CFG_CHECKS = ['gapsChk','duplexChk'];
 function saveCfg() {
@@ -503,164 +468,89 @@ function parseFormatsTxt(raw) {
 }
 
 /* =========================================================
-   BANCO: UI
+   PREGUNTAS DEL EXAMEN (del Banco): elegidas, por filtros o tabla de especificaciones
    ========================================================= */
-function bankStatsText() {
-  const fixedN = bank.filter(q => q.fixed).length;
-  const noAns = bank.filter(q => !q.correctAnswer).length;
-  return `<b>${bank.length}</b> preguntas · <b>${fixedN}</b> fijas (📌 en todas las formas) · <b>${bank.length - fixedN}</b> rotativas` +
-         (noAns ? ` · <span class="badge">${noAns} sin respuesta</span>` : '');
-}
-const FSEL = { banco: 'fBanco', area: 'fArea', tema: 'fTema', curso: 'fCurso', dif: 'fDif' };
+const FSEL = { curso: 'fCurso', tema: 'fTema', area: 'fArea', banco: 'fBanco', dif: 'fDif' };
 const FLBL = { banco: 'Banco', area: 'Área', tema: 'Tema', curso: 'Curso', dif: 'Dificultad' };
+const SPEC_FIELDS = { curso: 'Curso', tema: 'Tema', area: 'Área', banco: 'Banco', dif: 'Dificultad' };
+const valName = (k, v) => k === 'curso' ? `${v} · ${CJ.cursoName(BANKMETA, v)}` : k === 'dif' ? DIF_N[v] || v : v;
+const srcMode = () => (document.querySelector('input[name=src]:checked') || {}).value || 'filter';
+let SPEC = JSON.parse(localStorage.getItem('gen_spec') || '[]');
+function bankStatsText() {
+  const P = poolBank(), fixedN = P.filter(q => q.fixed).length, noAns = P.filter(q => !(q.corrects || []).length).length;
+  return `<b>${P.length}</b> preguntas disponibles (de ${bank.length} del banco) · <b>${fixedN}</b> fijas 📌 · <b>${P.length - fixedN}</b> rotativas` + (noAns ? ` · <span class="badge">${noAns} sin respuesta</span>` : '');
+}
 function fillFilters() {
-  META.forEach(k => {
-    const sel = $(FSEL[k]), cur = sel.value, vals = [...new Set(bank.map(q => q[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-    const none = bank.some(q => !q[k]);
-    sel.innerHTML = `<option value="">${FLBL[k]}: todos</option>` + vals.map(v => `<option value="${esc(v)}">${esc(k === 'dif' ? DIF_N[v] || v : v)}</option>`).join('') + (none ? `<option value="∅">${FLBL[k]}: sin asignar</option>` : '');
+  Object.entries(FSEL).forEach(([k, id]) => {
+    const sel = $(id), cur = sel.value, vals = [...new Set(bank.map(q => q[k]).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'es'));
+    sel.innerHTML = `<option value="">${FLBL[k]}: todos</option>` + vals.map(v => `<option value="${esc(v)}">${esc(valName(k, v))}</option>`).join('') + (bank.some(q => !q[k]) ? `<option value="∅">${FLBL[k]}: sin asignar</option>` : '');
     sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
-    if (k !== 'dif') $('l' + k[0].toUpperCase() + k.slice(1)).innerHTML = vals.map(v => `<option value="${esc(v)}">`).join('');
   });
+  $('fView').innerHTML = '<option value="">⭐ Vistas guardadas…</option>' + (BANKMETA.views || []).map((v, i) => `<option value="${i}">${esc(v.name)}</option>`).join('');
 }
 function matchesFilter(q) {
-  const f = $('bankFilter').value.trim().toLowerCase();
-  if (f && !(q.question + ' ' + q.alternatives.map(a => a.text).join(' ') + ' ' + META.map(k => q[k] || '').join(' ')).toLowerCase().includes(f)) return false;
-  return META.every(k => { const v = $(FSEL[k]).value; return !v || (v === '∅' ? !q[k] : q[k] === v); });
+  const f = CJ.deacc($('bankFilter').value.trim()).toLowerCase();
+  if (f && !CJ.deacc([q.code, CJ.plain(q.question), ...q.alternatives.map(a => CJ.plain(a.text)), q.tema, q.area, q.banco].join(' ')).toLowerCase().includes(f)) return false;
+  return Object.entries(FSEL).every(([k, id]) => { const v = $(id).value; return !v || (v === '∅' ? !q[k] : q[k] === v); });
 }
-const filterActive = () => !!$('bankFilter').value.trim() || META.some(k => $(FSEL[k]).value);
-function poolBank() { return $('useFiltered').checked && filterActive() ? bank.filter(matchesFilter) : bank; }
-function updatePoolInfo() {
-  const n = bank.filter(matchesFilter).length;
-  $('fCount').textContent = filterActive() ? `${n} de ${bank.length} preguntas visibles` : '';
-  $('poolInfo').textContent = filterActive() ? `(${$('useFiltered').checked ? n : bank.length} preguntas disponibles)` : '(sin filtros: todo el banco)';
+const specMatch = (r, q) => (!r.f || (r.v === '∅' ? !q[r.f] : q[r.f] === r.v)) && (!r.f2 || (r.v2 === '∅' ? !q[r.f2] : q[r.f2] === r.v2));
+function poolBank() {
+  const m = srcMode();
+  if (m === 'cart') { const c = new Set(CJ.cart.get()); return bank.filter(q => c.has(q.id)); }
+  if (m === 'spec') return bank.filter(q => SPEC.some(r => specMatch(r, q)));
+  return bank.filter(matchesFilter);
 }
+function updatePoolInfo() { $('fCount').textContent = `${bank.filter(matchesFilter).length} de ${bank.length}`; $('nCartG').textContent = CJ.cart.get().length; }
+function renderSpec() {
+  const opt = (k, cur) => `<option value="">—</option>` + [...new Set(bank.map(q => q[k]).filter(Boolean))].sort().map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(valName(k, v))}</option>`).join('') + `<option value="∅" ${cur === '∅' ? 'selected' : ''}>(sin asignar)</option>`;
+  const fsel = (cur, d) => `<select data-${d}>${Object.entries(SPEC_FIELDS).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  $('specT').innerHTML = `<tr><td class="hint">Cantidad</td><td class="hint">Campo</td><td class="hint">Valor</td><td class="hint">y además (opcional)</td><td class="hint">Disponibles</td><td></td></tr>` + SPEC.map((r, i) => `<tr data-r="${i}">
+    <td><input type="number" min="0" value="${r.n}" data-n style="width:60px;min-width:0"></td><td>${fsel(r.f, 'f')}</td><td><select data-v>${opt(r.f, r.v)}</select></td>
+    <td><select data-f2><option value="">—</option>${Object.entries(SPEC_FIELDS).map(([k, l]) => `<option value="${k}" ${k === r.f2 ? 'selected' : ''}>${l}</option>`).join('')}</select>${r.f2 ? `<select data-v2>${opt(r.f2, r.v2)}</select>` : ''}</td>
+    <td class="hint">${bank.filter(q => !q.fixed && specMatch(r, q)).length}</td><td><button class="warn" data-del>✕</button></td></tr>`).join('');
+  const fixedN = bank.filter(q => q.fixed && SPEC.some(r => specMatch(r, q))).length, tot = SPEC.reduce((s, r) => s + (+r.n || 0), 0), Q = parseInt($('qPerForm').value, 10) || 12;
+  $('specInfo').innerHTML = `Suma: <b>${tot}</b> + ${fixedN} fijas = ${tot + fixedN} de ${Q} por forma` + (tot + fixedN !== Q ? ' <span class="badge">no coincide: ajusta la tabla o “Preguntas por forma”</span>' : ' ✓');
+  $('specLoad').innerHTML = '<option value="">Tablas guardadas…</option>' + (BANKMETA.specs || []).map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('');
+}
+function saveSpec() { localStorage.setItem('gen_spec', JSON.stringify(SPEC)); }
+$('specT').addEventListener('change', e => {
+  const tr = e.target.closest('[data-r]'); if (!tr) return; const r = SPEC[+tr.dataset.r];
+  if (e.target.matches('[data-n]')) r.n = Math.max(0, parseInt(e.target.value, 10) || 0);
+  if (e.target.matches('[data-f]')) { r.f = e.target.value; r.v = ''; }
+  if (e.target.matches('[data-v]')) r.v = e.target.value;
+  if (e.target.matches('[data-f2]')) { r.f2 = e.target.value; r.v2 = ''; }
+  if (e.target.matches('[data-v2]')) r.v2 = e.target.value;
+  saveSpec(); setTimeout(renderBank, 0);
+});
+$('specT').addEventListener('click', e => { const tr = e.target.closest('[data-r]'); if (tr && e.target.matches('[data-del]')) { SPEC.splice(+tr.dataset.r, 1); saveSpec(); renderBank(); } });
+$('specAdd').addEventListener('click', () => { SPEC.push({ n: 1, f: 'tema', v: '' }); saveSpec(); renderBank(); });
+$('specSave').addEventListener('click', async () => { const name = prompt('Nombre de la tabla (p. ej. "Parcial 1 – Lab"):'); if (!name) return; BANKMETA.specs = (BANKMETA.specs || []).filter(s => s.name !== name).concat([{ name, rows: SPEC, Q: parseInt($('qPerForm').value, 10) }]); await CJ.saveBankMeta(BANKMETA); renderSpec(); });
+$('specLoad').addEventListener('change', e => { const s = (BANKMETA.specs || [])[+e.target.value]; if (!s) return; SPEC = JSON.parse(JSON.stringify(s.rows)); if (s.Q) $('qPerForm').value = s.Q; saveSpec(); renderBank(); renderSheetInfo(); });
 function renderBank() {
-  $('bankStats').innerHTML = bankStatsText();
   fillFilters(); updatePoolInfo();
-  const f = '';
-  const list = $('bankList');
-  if (!bank.length) { list.innerHTML = '<div class="bq" style="display:block;color:#888;text-align:center;padding:30px;">El banco está vacío. Pega preguntas arriba o importa un archivo.</div>'; return; }
-  const K = sheetK();
-  list.innerHTML = bank.map((q, i) => {
-    if (!matchesFilter(q)) return '';
-    const warn = (!q.correctAnswer ? '<span class="badge">sin respuesta</span>' : '') +
-                 (q.alternatives.length > K ? `<span class="badge">${q.alternatives.length} opciones &gt; ${K} de la hoja</span>` : '') +
-                 (q.alternatives.length < 2 ? '<span class="badge y">1 sola opción</span>' : '') +
-                 ((q.corrects || []).length > 1 ? `<span class="badge y">${q.corrects.length} correctas</span>` : '');
-    return `<div class="bq ${q.fixed ? 'fixed' : ''}">
-      <div class="num">${i + 1}</div>
+  const m = srcMode(); $('srcFilter').classList.toggle('hidden', m !== 'filter'); $('srcSpec').classList.toggle('hidden', m !== 'spec');
+  if (m === 'spec') renderSpec();
+  $('bankStats').innerHTML = bankStatsText();
+  const list = $('bankList'), P = poolBank();
+  if (!bank.length) { list.innerHTML = '<div class="bq" style="display:block;color:#888;text-align:center;padding:30px;">El banco está vacío. Agrega o importa preguntas en 📚 Banco.</div>'; return; }
+  if (!P.length) { list.innerHTML = `<div class="bq" style="display:block;color:#888;text-align:center;padding:30px;">${m === 'cart' ? 'No has elegido preguntas: en 📚 Banco selecciónalas y pulsa E (o clic derecho → 🛒).' : m === 'spec' ? 'Agrega filas a la tabla.' : 'Ninguna pregunta cumple los filtros.'}</div>`; return; }
+  list.innerHTML = P.slice(0, 300).map((q, i) => {
+    const warn = (!(q.corrects || []).length ? '<span class="badge">sin respuesta</span>' : '') + (q.alternatives.length > 5 ? `<span class="badge">${q.alternatives.length} opciones &gt; 5 de la hoja</span>` : '') + ((q.corrects || []).length > 1 ? `<span class="badge y">${q.corrects.length} correctas</span>` : '');
+    return `<div class="bq ${q.fixed ? 'fixed' : ''}"><div class="num">${esc(q.code || i + 1)}</div>
       <div><div class="stem">${rich(q.question)} ${warn}</div>
-        <div>${META.filter(k => q[k]).map(k => `<span class="chip ${k === 'dif' ? 'd' + q[k] : ''}" title="${FLBL[k]}">${esc(k === 'dif' ? DIF_N[q[k]] || q[k] : q[k])}</span>`).join('')}</div>
-        ${q.alternatives.map(a => `<span class="alt ${(q.corrects || []).includes(a.letter) ? 'ok' : ''}" data-id="${q.id}" data-l="${a.letter}" title="Clic: única correcta · Ctrl/⌘+clic: agregar o quitar otra correcta">${a.letter}) ${rich(a.text)}</span>`).join('')}
-      </div>
-      <div class="tools">
-        <label class="pin"><input type="checkbox" data-pin="${q.id}" ${q.fixed ? 'checked' : ''}> 📌 en todas</label>
-        <button class="sec" data-edit="${q.id}">✏️</button>
-        <button class="warn" data-del="${q.id}">🗑️</button>
-      </div></div>`;
-  }).join('');
+        <div>${['curso', 'tema', 'dif'].filter(k => q[k]).map(k => `<span class="chip ${k === 'dif' ? 'd' + q[k] : ''}">${esc(k === 'dif' ? DIF_N[q[k]] : q[k])}</span>`).join('')}</div>
+        ${q.alternatives.map(a => `<span class="alt ${(q.corrects || []).includes(a.letter) ? 'ok' : ''}">${a.letter}) ${rich(a.text)}</span>`).join('')}</div>
+      <div class="tools"><label class="pin"><input type="checkbox" data-pin="${q.id}" ${q.fixed ? 'checked' : ''}> 📌 en todas</label></div></div>`;
+  }).join('') + (P.length > 300 ? `<div class="bq" style="display:block;color:#888;text-align:center">… y ${P.length - 300} más</div>` : '');
 }
-$('bankList').addEventListener('click', e => {
-  const t = e.target.closest('[data-l],[data-edit],[data-del]');
-  if (!t) return;
-  if (t.dataset.l) {
-    const q = bank.find(x => x.id === t.dataset.id); if (!q) return;
-    const L = t.dataset.l; let c = (q.corrects || []).slice();
-    if (e.ctrlKey || e.metaKey) { c = c.includes(L) ? c.filter(x => x !== L) : [...c, L].sort(); }
-    else c = [L];
-    q.corrects = c; q.correctAnswer = c[0] || null; saveBank(); renderBank();
-  }
-  else if (t.dataset.edit) editQ(t.dataset.edit);
-  else if (t.dataset.del) { if (confirm('¿Eliminar esta pregunta del banco?')) { bank = bank.filter(x => x.id !== t.dataset.del); saveBank(); renderBank(); } }
-});
-$('bankList').addEventListener('change', e => {
-  if (e.target.dataset.pin) { const q = bank.find(x => x.id === e.target.dataset.pin); if (q) { q.fixed = e.target.checked; saveBank(); renderBank(); } }
-});
-function editQ(id) {
-  const q = bank.find(x => x.id === id); if (!q) return;
-  const block = `1) ${q.question}${q.fixed ? ' [FIJA]' : ''}\n` + q.alternatives.map(a => `${a.letter}) ${(q.corrects || []).includes(a.letter) ? '##' : ''}${a.text}`).join('\n');
-  const o = document.createElement('div'); o.className = 'ovl';
-  o.innerHTML = `<div class="box"><h2>✏️ Editar pregunta</h2>
-    <textarea id="eqText" spellcheck="false"></textarea>
-    <div class="hint">## antes de la(s) correcta(s). Si corriges la clave de una pregunta que ya salió en un examen, el calificador te avisará para recalificar.</div>
-    <div class="row">${META.map(k => k === 'dif' ? `<label class="narrow">Dificultad <select id="eq_dif"><option value="">—</option>${Object.entries(DIF_N).map(([c, n]) => `<option value="${c}" ${q.dif === c ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : `<label>${FLBL[k]} <input type="text" id="eq_${k}" list="l${k[0].toUpperCase() + k.slice(1)}" value="${esc(q[k] || '')}"></label>`).join('')}</div>
-    <div class="row"><button class="acc" id="eqOk">Guardar</button><button class="sec" id="eqCancel">Cancelar</button></div></div>`;
-  document.body.appendChild(o); o.querySelector('#eqText').value = block;
-  o.querySelector('#eqCancel').onclick = () => o.remove();
-  o.querySelector('#eqOk').onclick = () => {
-    const parsed = parseQuestionsText(o.querySelector('#eqText').value);
-    if (!parsed.length) { alert('No se pudo interpretar la pregunta.'); return; }
-    const n = parsed[0]; n.id = q.id;
-    META.forEach(k => { const v = o.querySelector('#eq_' + k).value.trim(); if (v) n[k] = v; else delete n[k]; });
-    Object.keys(q).forEach(k => delete q[k]); Object.assign(q, n);
-    saveBank(); renderBank(); o.remove();
-  };
-}
+$('bankList').addEventListener('change', async e => { if (e.target.dataset.pin) { const q = bank.find(x => x.id === e.target.dataset.pin); if (q) { q.fixed = e.target.checked; await saveBank(q); renderBank(); } } });
 $('bankFilter').addEventListener('input', renderBank);
 Object.values(FSEL).forEach(id => $(id).addEventListener('change', renderBank));
 $('fClear').addEventListener('click', () => { $('bankFilter').value = ''; Object.values(FSEL).forEach(id => $(id).value = ''); renderBank(); });
-$('useFiltered').addEventListener('change', updatePoolInfo);
-$('bulkBtn').addEventListener('click', () => {
-  const vis = bank.filter(matchesFilter), set = { banco: $('bBanco').value.trim(), area: $('bArea').value.trim(), tema: $('bTema').value.trim(), curso: $('bCurso').value.trim(), dif: $('bDif').value };
-  if (!Object.values(set).some(Boolean)) { alert('Escribe al menos un campo.'); return; }
-  if (!confirm(`¿Aplicar a las ${vis.length} preguntas visibles?`)) return;
-  vis.forEach(q => META.forEach(k => { if (!set[k]) return; if (set[k] === '-') delete q[k]; else q[k] = set[k]; }));
-  ['bBanco', 'bArea', 'bTema', 'bCurso', 'bDif'].forEach(id => $(id).value = '');
-  saveBank(); renderBank();
-});
-$('exportBankCsvBtn').addEventListener('click', () => {
-  const cell = v => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const L = LETTERS.slice(0, Math.max(5, ...bank.map(q => q.alternatives.length)));
-  const rows = [['ID', 'Banco', 'Area', 'Tema', 'Curso', 'Dificultad', 'Fija', 'Pregunta', ...L, 'Correctas']];
-  bank.forEach(q => rows.push([q.id, q.banco || '', q.area || '', q.tema || '', q.curso || '', DIF_N[q.dif] || '', q.fixed ? 'sí' : '', q.question, ...L.map(x => (q.alternatives.find(a => a.letter === x) || {}).text || ''), (q.corrects || []).join(',')]));
-  download('Banco_preguntas.csv', '\uFEFF' + rows.map(r => r.map(cell).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
-});
-function parseWithDirectives(text) {
-  const out = [], meta = {}; let chunk = [];
-  const flush = () => { if (!chunk.length) return; parseQuestionsText(chunk.join('\n')).forEach(q => { Object.entries(meta).forEach(([k, v]) => { if (v) q[k] = v; }); out.push(q); }); chunk = []; };
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^\s*#\s*(banco|colecci[oó]n|[aá]rea|tema|curso|dificultad)\s*:\s*(.*)$/i);
-    if (m) { flush(); const k = m[1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); const key = k.startsWith('colec') ? 'banco' : k === 'dificultad' ? 'dif' : k; meta[key] = key === 'dif' ? difCode(m[2]) : m[2].trim(); }
-    else chunk.push(line);
-  }
-  flush(); return out;
-}
-$('addBtn').addEventListener('click', () => {
-  const parsed = parseWithDirectives($('bankInput').value);
-  if (!parsed.length) { alert('No se encontraron preguntas en el texto.'); return; }
-  addToBank(parsed); $('bankInput').value = '';
-});
-function addToBank(list) {
-  const seen = new Set(bank.map(q => q.question.toLowerCase()));
-  let dup = 0, upd = 0;
-  for (const q of list) {
-    const same = bank.find(b => b.id === q.id);   // misma pregunta (mismo identificador): se actualiza
-    if (same) { if (JSON.stringify(same) !== JSON.stringify(q)) { Object.assign(same, q); upd++; } else dup++; seen.add(q.question.toLowerCase()); continue; }
-    const k = q.question.toLowerCase(); if (seen.has(k)) { dup++; continue; } seen.add(k); bank.push(q);
-  }
-  saveBank(); renderBank();
-  if (dup || upd) alert(`Se agregaron ${list.length - dup - upd} preguntas${upd ? `, se actualizaron ${upd}` : ''}${dup ? `; ${dup} ya estaban iguales en el banco` : ''}.`);
-}
-$('bankFile').addEventListener('change', async e => {
-  const files = [...e.target.files]; const all = [];
-  for (const file of files) {
-    const text = await file.text(); const ext = file.name.split('.').pop().toLowerCase();
-    try {
-      if (ext === 'json') { const d = JSON.parse(text); (Array.isArray(d) ? d : d.questions || []).forEach(q => { const n = normQ(q); if (n) { n.id = (typeof q.id === 'string' && q.id) ? q.id : uid(); all.push(n); } }); }
-      else if (ext === 'xml' || ext === 'moodlexml') all.push(...parseMoodleXML(text));
-      else if (ext === 'csv') all.push(...parseCSV(text, ','));
-      else if (ext === 'tsv') all.push(...parseCSV(text, '\t'));
-      else all.push(...parseQuestionsText(text));
-    } catch (err) { alert(`Error en ${file.name}: ${err.message}`); }
-  }
-  e.target.value = '';
-  if (all.length) addToBank(all); else alert('No se encontraron preguntas en los archivos.');
-});
-$('exportBankBtn').addEventListener('click', () => download('banco_preguntas.json', JSON.stringify({ questions: bank }, null, 1), 'application/json'));
-$('exportBankXmlBtn').addEventListener('click', () => download('Banco_Preguntas.xml', toMoodleXML([{ name: 'Banco', questions: bank }], true), 'application/xml;charset=utf-8'));
-$('clearBankBtn').addEventListener('click', () => { if (bank.length && confirm(`¿Vaciar el banco (${bank.length} preguntas)? Descarga antes un respaldo JSON si lo necesitas.`)) { bank = []; saveBank(); renderBank(); } });
-$('unpinAllBtn').addEventListener('click', () => { bank.forEach(q => q.fixed = false); saveBank(); renderBank(); });
-
+$('fView').addEventListener('change', e => { const v = (BANKMETA.views || [])[+e.target.value]; if (!v) return; Object.values(FSEL).forEach(id => $(id).value = ''); $('bankFilter').value = v.q || ''; if (v.node && v.node.set) Object.entries(v.node.set).forEach(([k, x]) => { if (FSEL[k]) $(FSEL[k]).value = x || '∅'; }); e.target.value = ''; renderBank(); });
+document.querySelectorAll('input[name=src]').forEach(r => r.addEventListener('change', () => { localStorage.setItem('gen_source', srcMode()); renderBank(); }));
+$('unpinAllBtn').addEventListener('click', async () => { const P = poolBank().filter(q => q.fixed); for (const q of P) { q.fixed = false; await saveBank(q); } renderBank(); });
+$('lnkBanco').addEventListener('click', e => { if (window.parent !== window && window.parent.setView) { e.preventDefault(); window.parent.setView('banco'); } });
 /* =========================================================
    HOJA DE RESPUESTAS (solo hoja propia)
    ========================================================= */
@@ -862,6 +752,15 @@ function arrangeQuestion(q, target, K, gaps, rng) {
   return { id: q.id, question: q.question, alternatives: remapped, correctAnswer: newCorrect || corrects[0] || null, corrects };
 }
 
+/* elige las preguntas rotativas de una forma: las menos usadas primero; con tabla de especificaciones, por cuotas */
+function pickChosen(pool, need, usage, rng) {
+  const rank = arr => arr.map(q => ({ q, k: usage.get(q.id) + rng() * 0.999 })).sort((a, b) => a.k - b.k).map(x => x.q);
+  if (srcMode() !== 'spec' || !SPEC.length) return rank(pool).slice(0, need);
+  const out = [], used = new Set();
+  SPEC.forEach(r => { rank(pool.filter(q => !used.has(q.id) && specMatch(r, q))).slice(0, +r.n || 0).forEach(q => { out.push(q); used.add(q.id); }); });
+  if (out.length < need) rank(pool.filter(q => !used.has(q.id))).slice(0, need - out.length).forEach(q => out.push(q));
+  return out.slice(0, need);
+}
 function generateForms() {
   const st = $('genStatus');
   const B = poolBank();
@@ -893,7 +792,7 @@ function generateForms() {
     const attempts = 60;
     for (let at = 0; at < attempts; at++) {
       // 1) Selección: las menos usadas primero (cobertura pareja del banco), desempate al azar
-      const chosen = pool.map(q => ({ q, k: usage.get(q.id) + rng() * 0.999 })).sort((a, b) => a.k - b.k).slice(0, need).map(x => x.q);
+      const chosen = pickChosen(pool, need, usage, rng);
       const sel = shuffle([...fixed, ...chosen], rng);
       // 2) Letra objetivo de la correcta: repartida A..K por igual y barajada
       const off = Math.floor(rng() * K);
@@ -1087,7 +986,7 @@ async function renderAll() {
   const pagesQuiz = out.querySelectorAll('.quiz-page').length;
   lines.push(`Total quices: ${pagesQuiz} página(s) → ${Math.ceil(pagesQuiz / 2)} hoja(s) carta a doble cara.`);
   setStatus(st, lines.filter(Boolean).join('\n'));
-  ['printQuizBtn', 'printKeysBtn', 'dlTxtBtn', 'dlAnsBtn', 'dlConsBtn', 'dlXmlBtn', 'dlPkgBtn', 'sendCalBtn'].forEach(id => $(id).disabled = !forms.length);
+  ['printQuizBtn', 'printKeysBtn', 'dlTxtBtn', 'dlAnsBtn', 'dlConsBtn', 'dlXmlBtn', 'dlPkgBtn', 'sendCalBtn', 'dlDocxBtn'].forEach(id => $(id).disabled = !forms.length);
 }
 
 $('genBtn').addEventListener('click', async () => {
@@ -1194,7 +1093,7 @@ function buildPackage() {
   forms.forEach(f => f.questions.forEach(q => {
     if (qs[q.id]) return;
     const b = bank.find(x => x.id === q.id);
-    qs[q.id] = b ? { text: b.question, alternatives: b.alternatives, corrects: b.corrects || [b.correctAnswer].filter(Boolean), tags: b.tags || [], fixed: !!b.fixed, ...Object.fromEntries(META.filter(k => b[k]).map(k => [k, b[k]])) }
+    qs[q.id] = b ? { text: b.question, alternatives: b.alternatives, corrects: b.corrects || [b.correctAnswer].filter(Boolean), tags: b.tags || [], fixed: !!b.fixed, code: b.code, ...Object.fromEntries(META.filter(k => b[k]).map(k => [k, b[k]])) }
                  : { text: q.question, alternatives: q.alternatives.map(a => ({ letter: a.orig || a.letter, text: a.text })), corrects: q.corrects || [q.correctAnswer].filter(Boolean), tags: [] };
   }));
   return {
@@ -1219,30 +1118,30 @@ $('dlPkgBtn').addEventListener('click', () => {
   download(`${fileBase()}_examen${pk.examId}.json`, JSON.stringify(pk), 'application/json');
 });
 
+/* ---------- Formas a Word: cada forma con sus letras impresas y ecuaciones editables; clave al final ---------- */
+$('dlDocxBtn').addEventListener('click', () => {
+  const title = $('tituloInput').value.trim() || 'Examen', date = $('fechaInput').value.trim(), Bk = [];
+  forms.forEach((f, fi) => {
+    if (fi) Bk.push({ pb: true });
+    Bk.push({ h: `${title} — Forma ${f.name}${f.code ? ' (' + f.code + ')' : ''}`, lvl: 1 }, { p: [date, 'Nombre: ______________________________   N.º lista: ______'].filter(Boolean).join('    '), sz: 18, color: '555555', after: 160 });
+    f.questions.forEach((q, i) => {
+      Bk.push({ p: `**${i + 1}.** ${q.question}`, keep: true, after: 40 });
+      q.alternatives.forEach((a, k) => Bk.push({ p: `${a.letter}) ${a.text}`, ind: 360, after: k === q.alternatives.length - 1 ? 140 : 20, keep: k < q.alternatives.length - 1 }));
+    });
+  });
+  Bk.push({ pb: true }, { h: 'Claves', lvl: 1 });
+  forms.forEach(f => Bk.push({ p: `**Forma ${f.name}${f.code ? ' (' + f.code + ')' : ''}:** ` + f.questions.map((q, i) => `${i + 1}-${(q.corrects || [q.correctAnswer]).filter(Boolean).join(',')}`).join('  ') }));
+  IO.download(`${fileBase()}_formas.docx`, IO.docx(Bk));
+});
 /* ---------- Enviar el examen al calificador (mismo almacenamiento de la app) ---------- */
 const CAL_DEFAULT_CFG = { max: 5, min: 0.1, decimals: 1, pass: 3, scale: 'lineal', multi: 'any', double: 'wrong', penalty: 0, questions: {} };
-function openCalDB() {
-  return new Promise((res, rej) => {
-    const r = indexedDB.open('calificador-jmv');
-    r.onupgradeneeded = () => {
-      const d = r.result, has = n => d.objectStoreNames.contains(n);
-      if (!has('exams')) d.createObjectStore('exams', { keyPath: 'examId' });
-      if (!has('courses')) d.createObjectStore('courses', { keyPath: 'id' });
-      if (!has('scans')) { const s = d.createObjectStore('scans', { keyPath: 'id' }); s.createIndex('exam', 'examId'); }
-      if (!has('blobs')) d.createObjectStore('blobs');
-      if (!has('meta')) d.createObjectStore('meta');
-    };
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-  });
-}
 $('sendCalBtn').addEventListener('click', async () => {
   try {
-    const pk = buildPackage(), db = await openCalDB();
-    const old = await new Promise(res => { const q = db.transaction('exams').objectStore('exams').get(pk.examId); q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
+    const pk = buildPackage();
+    const old = await DB.get('exams', pk.examId);
     if (old && !confirm(`El examen n.º ${pk.examId} ya está en el calificador. ¿Reemplazarlo? (se conservan sus hojas escaneadas y su configuración)`)) return;
     const rec = { examId: pk.examId, pkg: pk, config: old ? old.config : JSON.parse(JSON.stringify(Object.assign({}, CAL_DEFAULT_CFG, pk.grading || {}, { questions: {} }))), courseId: old ? old.courseId : null, created: old ? old.created : new Date().toISOString(), upd: Date.now() };
-    await new Promise((res, rej) => { const tx = db.transaction('exams', 'readwrite'); tx.objectStore('exams').put(rec); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
-    db.close();
+    await DB.put('exams', rec);
     localStorage.setItem('cal_exam', pk.examId);
     if (window.parent !== window) window.parent.postMessage({ type: 'cal-exam-added', examId: pk.examId, title: pk.title }, '*');
     setStatus($('outStatus'), `✓ Examen “${pk.title}” (n.º ${pk.examId}, ${pk.forms.length} formas) cargado en el calificador. Asígnale un curso en 🗂️ Exámenes y ya puedes escanear.`);
@@ -1258,10 +1157,14 @@ if (window.parent === window && !(+localStorage.getItem('cal_unlock_until') > Da
   document.body.innerHTML = '<div style="font-family:system-ui;max-width:460px;margin:80px auto;text-align:center;padding:20px"><h2>🔒 Generador bloqueado</h2><p>Abre el Calificador y desbloquéalo con tu clave; luego vuelve a abrir el generador.</p><p><a href="./">Ir al Calificador</a></p></div>';
   throw new Error('bloqueado');
 }
-/* El Calificador sincroniza el banco con Dropbox: si llega una versión nueva, recargarla aquí */
-window.addEventListener('storage', ev => { if (ev.key === BANK_KEY) { loadBank(); renderBank(); } });
-loadCfg(); loadBank(); loadSheet();
-renderSheetInfo(); renderBank();
+/* El banco vive en el almacenamiento común y se sincroniza con Dropbox desde el Calificador */
+(async () => {
+  loadCfg(); loadSheet(); renderSheetInfo();
+  const gs = localStorage.getItem('gen_source'); if (gs) { const r = document.querySelector(`input[name=src][value="${gs}"]`); if (r) r.checked = true; }
+  await DB.open(); await CJ.migrateBank(); await loadBank(); renderBank();
+  let T; if (CJ.bc) CJ.bc.onmessage = ev => { if (ev.data && ['synced', 'changed', 'cart'].includes(ev.data.t)) { clearTimeout(T); T = setTimeout(async () => { await loadBank(); renderBank(); }, 300); } };
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { await loadBank(); renderBank(); } });
+})();
 </script>
 <div style="text-align:center;color:#667085;font-size:12px;margin:18px 0;">Generador de quices y parciales · desarrollado por JMV</div>
 </body>

@@ -22,10 +22,10 @@
   nav { position:fixed; bottom:0; left:0; right:0; z-index:6; background:#fff; border-top:1px solid var(--bd); display:flex; padding-bottom:env(safe-area-inset-bottom); }
   nav button { flex:1; background:none; border:none; padding:8px 2px 7px; font-size:11px; color:var(--mut); display:flex; flex-direction:column; align-items:center; gap:2px; }
   nav button .i { font-size:21px; line-height:1; }
-  #genWrap { position:fixed; left:0; right:0; top:var(--hdrH,52px); bottom:calc(58px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; background:#fff; z-index:4; }
+  .fwrap { position:fixed; left:0; right:0; top:var(--hdrH,52px); bottom:calc(58px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; background:#fff; z-index:4; }
   .genBar { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 12px; font-size:13px; border-bottom:1px solid var(--bd); background:#f6f7fb; }
   .genBar a { color:var(--acc); font-weight:600; text-decoration:none; }
-  #genFrame { flex:1; width:100%; border:0; }
+  .fwrap iframe { flex:1; width:100%; border:0; }
   nav button.on { color:var(--acc); font-weight:700; }
   .card { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
   .card h2 { font-size:15px; margin:0 0 8px; color:var(--acc); }
@@ -110,6 +110,9 @@
   header h1 .by { font-size:11px; font-weight:400; opacity:.75; margin-left:4px; }
   .credit { text-align:center; font-size:12px; color:var(--mut); margin:18px 0 6px; }
 </style>
+<link rel="stylesheet" href="katex/katex.min.css">
+<script src="katex/katex.min.js"></script><script src="katex/mhchem.min.js"></script>
+<script src="datos.js"></script>
 </head>
 <body>
 <header>
@@ -118,11 +121,16 @@
   <button id="syncBtn" class="syncb off" onclick="setView('sync')" title="Sincronización y seguridad">☁️</button>
 </header>
 <main id="view"></main>
-<div id="genWrap" style="display:none;">
+<div id="genWrap" class="fwrap" style="display:none;">
   <div class="genBar"><span>✏️ Generador de quices y parciales</span><a href="gen.html" target="_blank" rel="noopener">Abrir en pantalla completa ↗</a></div>
   <iframe id="genFrame" title="Generador"></iframe>
 </div>
+<div id="bancoWrap" class="fwrap" style="display:none;">
+  <div class="genBar"><span>📚 Banco de preguntas</span><a href="banco.html" target="_blank" rel="noopener">Abrir en pantalla completa ↗</a></div>
+  <iframe id="bancoFrame" title="Banco de preguntas"></iframe>
+</div>
 <nav id="nav">
+  <button data-v="banco"><span class="i">📚</span>Banco</button>
   <button data-v="gen"><span class="i">✏️</span>Generar</button>
   <button data-v="scan"><span class="i">📷</span>Escanear</button>
   <button data-v="results"><span class="i">📋</span>Resultados</button>
@@ -532,44 +540,7 @@ function toast(msg, ms = 2600) { document.querySelectorAll('.toast').forEach(x =
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /* ---------------- almacenamiento (IndexedDB) ---------------- */
-const DB = (() => {
-  let db;
-  const open = () => new Promise((res, rej) => {
-    const r = indexedDB.open('calificador-jmv', 2);
-    r.onupgradeneeded = () => {
-      const d = r.result, has = n => d.objectStoreNames.contains(n);
-      if (!has('exams')) d.createObjectStore('exams', { keyPath: 'examId' });
-      if (!has('courses')) d.createObjectStore('courses', { keyPath: 'id' });
-      if (!has('scans')) { const s = d.createObjectStore('scans', { keyPath: 'id' }); s.createIndex('exam', 'examId'); }
-      if (!has('blobs')) d.createObjectStore('blobs');
-      if (!has('meta')) d.createObjectStore('meta');
-    };
-    r.onblocked = () => alert('Cierra las otras pestañas del Calificador y vuelve a abrir esta.');
-    r.onsuccess = () => { db = r.result; db.onversionchange = () => { db.close(); location.reload(); }; res(); }; r.onerror = () => rej(r.error);
-  });
-  const SYNCED = { exams: 'examId', courses: 'id', scans: 'id' };
-  const tx = (store, mode, fn) => new Promise((res, rej) => { const t = db.transaction(store, mode), s = t.objectStore(store); const r = fn(s); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); });
-  return {
-    open,
-    all: store => tx(store, 'readonly', s => s.getAll()),
-    get: (store, k) => tx(store, 'readonly', s => s.get(k)),
-    // put/del normales marcan el cambio para la sincronización; putRaw/delRaw no (los usa la sincronización)
-    put: async (store, v, k) => { if (SYNCED[store]) v.upd = Date.now(); const r = await tx(store, 'readwrite', s => k === undefined ? s.put(v) : s.put(v, k)); if (SYNCED[store] && typeof syncSoon === 'function') syncSoon(); return r; },
-    putRaw: (store, v, k) => tx(store, 'readwrite', s => k === undefined ? s.put(v) : s.put(v, k)),
-    del: async (store, k) => {
-      if (SYNCED[store]) {
-        const old = store === 'scans' ? await tx('scans', 'readonly', s => s.get(k)) : null;
-        const tomb = (await tx('meta', 'readonly', s => s.get('tomb'))) || {}; tomb[store] = tomb[store] || {};
-        tomb[store][k] = store === 'scans' ? { ts: Date.now(), ex: old ? old.examId : null } : Date.now();
-        await tx('meta', 'readwrite', s => s.put(tomb, 'tomb'));
-      }
-      const r = await tx(store, 'readwrite', s => s.delete(k)); if (SYNCED[store] && typeof syncSoon === 'function') syncSoon(); return r;
-    },
-    delRaw: (store, k) => tx(store, 'readwrite', s => s.delete(k)),
-    keys: store => tx(store, 'readonly', s => s.getAllKeys()),
-    byExam: examId => tx('scans', 'readonly', s => s.index('exam').getAll(examId)),
-  };
-})();
+/* el almacenamiento (DB) viene de datos.js, compartido con el Banco y el Generador */
 
 /* ---------------- estado ---------------- */
 const st = { exams: [], courses: [], scans: [], examId: null, view: 'scan' };
@@ -593,7 +564,19 @@ async function loadAll() {
   if (!st.exams.find(e => e.examId === st.examId)) st.examId = +(localStorage.getItem('cal_exam') || 0) || (st.exams[0] && st.exams[0].examId) || null;
   if (st.examId && !st.exams.find(e => e.examId === st.examId)) st.examId = st.exams[0] ? st.exams[0].examId : null;
   st.scans = st.examId ? await DB.byExam(st.examId) : [];
-  renderExamSel();
+  st.bank = await DB.all('bank');
+  renderExamSel(); qstatsSoon();
+}
+/* desempeño de cada pregunta del banco en todos los exámenes (lo muestra el Banco) */
+let QST_T; function qstatsSoon() { clearTimeout(QST_T); QST_T = setTimeout(computeQStats, 2500); }
+async function computeQStats() {
+  const out = {};
+  for (const e of st.exams) {
+    const scans = (await DB.byExam(e.examId)).filter(s => !s.error); if (!scans.length) continue;
+    const S = computeStats(e, scans);
+    S.items.forEach(o => { const ch = Object.entries(o.choices).sort((a, b) => b[1] - a[1])[0]; (out[o.id] = out[o.id] || []).push({ examId: e.examId, title: e.pkg.title, date: e.pkg.date || '', n: o.n, p: o.p, r: o.r, top: ch ? ch[0] : '' }); });
+  }
+  await DB.putRaw('meta', out, 'qstats');
 }
 function renderExamSel() {
   const s = $('#examSel');
@@ -708,12 +691,12 @@ function setView(v) { st.view = v; document.querySelectorAll('#nav button').forE
 document.querySelectorAll('#nav button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
 function render() {
   if (st.view !== 'scan') stopCamera();
-  const gw = document.getElementById('genWrap'), isGen = st.view === 'gen';
-  gw.style.display = isGen ? 'flex' : 'none';
-  document.getElementById('view').style.display = isGen ? 'none' : '';
-  if (isGen) {
-    const h = document.querySelector('header'); gw.style.top = h.getBoundingClientRect().height + 'px';
-    const fr = document.getElementById('genFrame'); if (!fr.src) fr.src = 'gen.html';
+  const FR = { gen: ['genWrap', 'genFrame', 'gen.html'], banco: ['bancoWrap', 'bancoFrame', 'banco.html'] }, isF = !!FR[st.view];
+  Object.entries(FR).forEach(([k, [w]]) => document.getElementById(w).style.display = st.view === k ? 'flex' : 'none');
+  document.getElementById('view').style.display = isF ? 'none' : '';
+  if (isF) {
+    const [w, f, src] = FR[st.view], gw = document.getElementById(w), h = document.querySelector('header'); gw.style.top = h.getBoundingClientRect().height + 'px';
+    const fr = document.getElementById(f); if (!fr.getAttribute('src')) fr.src = src;
     return;
   }
   ({ scan: vScan, results: vResults, stats: vStats, exams: vExams, courses: vCourses, sync: vSync }[st.view] || vScan)();
@@ -1036,8 +1019,8 @@ function computeStats(e, scans) {
 }
 /* ---------- Corregir la clave de una pregunta del banco (se aplica a todas las formas) ---------- */
 const BANK_LS = 'quizfusion_bank_v1';
-function localBank() { try { return JSON.parse(localStorage.getItem(BANK_LS) || 'null'); } catch (e) { return null; } }
-function saveLocalBank(b) { try { localStorage.setItem(BANK_LS, JSON.stringify(b)); } catch (e) {} }
+function localBank() { return st.bank && st.bank.length ? st.bank : null; }
+
 function keyEditor(e, id) {
   const q = e.pkg.questions[id] || { alternatives: [], corrects: [] }, qc = e.config.questions[id] || {}, cur = bankKeyOf(e, id);
   const changed = qc.key && qc.key.length, inBank = (localBank() || []).some(b => b.id === id);
@@ -1058,7 +1041,7 @@ function bindKeyEditors(v, e, after) {
     (qc.log = qc.log || []).push({ ts: new Date().toISOString(), key: sel });
     await DB.put('exams', e);
     const bx = v.querySelector(`[data-kbank="${CSS.escape(id)}"]`);
-    if (bx && bx.checked) { const bk = localBank(), q = bk && bk.find(x => x.id === id); if (q) { q.corrects = sel; q.correctAnswer = sel[0]; saveLocalBank(bk); } }
+    if (bx && bx.checked) { const q = (st.bank || []).find(x => x.id === id); if (q) { q.hist = (q.hist || []).concat([{ ts: Date.now(), question: q.question, alternatives: q.alternatives, corrects: q.corrects }]).slice(-20); q.corrects = sel; q.correctAnswer = sel[0]; await DB.put('bank', q); } }
     await syncCorrectionToSiblings(e, id, sel);
     toast(`Clave ${sel.join(', ')} aplicada · notas recalculadas`); after();
   });
@@ -1128,7 +1111,7 @@ function vStats() {
     <div class="card"><h2>Por pregunta del banco (ordenadas de más difícil a más fácil)</h2>
       <div class="mut">% acierto = qué tanto la respondieron bien (en todas las formas donde salió). Discriminación = si la aciertan más los que mejor les fue en el resto del examen; negativa sugiere clave errada o pregunta confusa.</div>
       ${items.map(o => { const q = e.pkg.questions[o.id] || { alternatives: [], corrects: [] }, qc = e.config.questions[o.id] || {};
-        return `<div class="item"><div class="itq">${esc(qtext(o.id))}</div>
+        return `<div class="item"><div class="itq">${CJ.rich(qtext(o.id))}</div>
           <div class="row" style="margin:4px 0;"><span class="pill ${o.p < 0.3 ? 'r' : o.p > 0.9 ? 'g' : 'b'}"><b>${Math.round(o.p * 100)} %</b> acierto</span><span class="pill">salió ${o.n} veces · formas ${[...o.forms].join(', ')}</span><span class="pill">discr. ${disc(o)}</span>${verdict(o)}</div>
           ${q.alternatives.map(a => { const pc = Math.round((o.choices[a.letter] || 0) / o.n * 100), ok = bankKeyOf(e, o.id).includes(a.letter);
             return `<div class="dist"><span class="lb">${ok ? '✅' : ''} ${esc(a.text)}</span><span class="br"><i style="width:${pc}%;background:${ok ? 'var(--ok)' : '#c9ced6'}"></i></span><span class="pc">${pc} %</span></div>`; }).join('')}
@@ -1176,7 +1159,7 @@ function vExams() {
   v.querySelectorAll('[data-bak]').forEach(b => b.onclick = async () => { if (+b.dataset.bak !== st.examId) { st.examId = +b.dataset.bak; st.scans = await DB.byExam(st.examId); renderExamSel(); } exportZip(); });
   v.querySelectorAll('details[data-keys]').forEach(dt => dt.ontoggle = () => {
     if (!dt.open) return; const e = st.exams.find(x => x.examId === +dt.dataset.keys), box = dt.querySelector('.keylist');
-    box.innerHTML = Object.entries(e.pkg.questions).map(([id, q]) => `<div class="item"><div class="itq">${esc(q.text)}</div>${keyEditor(e, id)}</div>`).join('') || '<div class="mut">Sin preguntas</div>';
+    box.innerHTML = Object.entries(e.pkg.questions).map(([id, q]) => `<div class="item"><div class="itq">${q.code ? `<span class="mut">${esc(q.code)}</span> ` : ''}${CJ.rich(q.text)}</div>${keyEditor(e, id)}</div>`).join('') || '<div class="mut">Sin preguntas</div>';
     bindKeyEditors(box, e, () => { dt.ontoggle(); });
   });
   v.querySelectorAll('[data-course]').forEach(sel => sel.onchange = async ev => { const e = st.exams.find(x => x.examId === +ev.target.dataset.course); e.courseId = ev.target.value || null; await DB.put('exams', e); toast('Curso asignado'); });
@@ -1758,7 +1741,7 @@ function ensureUnlocked() {
     setTimeout(() => $('#lkP') && $('#lkP').focus(), 100);
     o.querySelector('#lkReset').onclick = async () => {
       if (prompt('Se borrarán en este equipo todos los exámenes, hojas, cursos y el banco de preguntas. Escribe BORRAR para confirmar.') !== 'BORRAR') return;
-      for (const s of ['exams', 'courses', 'scans', 'blobs', 'meta']) { const all = await DB.keys(s); for (const k of all) await DB.delRaw(s, k); }
+      for (const s of ['exams', 'courses', 'scans', 'blobs', 'meta', 'bank']) { const all = await DB.keys(s); for (const k of all) await DB.delRaw(s, k); }
       ['quizfusion_bank_v1', 'cal_unlock_until', 'cal_exam', 'cal_dbx_verifier'].forEach(k => localStorage.removeItem(k));
       location.reload();
     };
@@ -1841,7 +1824,6 @@ function setSync(state, msg) {
 }
 function syncSoon(ms = 4000) { if (!dbxLinked() || !SEC.key) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncNow, ms); }
 const hashStr = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36) + s.length.toString(36); };
-const qHash = q => { const { upd, ...r } = q; return hashStr(JSON.stringify(r)); };
 async function getTomb() { const t = (await META.get('tomb')) || {}; ['exams', 'courses', 'scans', 'bank'].forEach(k => t[k] = t[k] || {}); return t; }
 
 /* une dos colecciones {id: registro}; el más reciente gana; una eliminación más reciente borra */
@@ -1856,17 +1838,6 @@ function mergeColl(L, R, tomb) {
 }
 const sameColl = (A, B) => { const ka = Object.keys(A), kb = Object.keys(B || {}); return ka.length === kb.length && ka.every(k => B[k] && (B[k].upd || 0) === (A[k].upd || 0)); };
 const mergeTomb = (a = {}, b = {}) => { const o = { ...a }; Object.entries(b).forEach(([k, v]) => { const tv = typeof v === 'object' ? v.ts : v, to = o[k] && (typeof o[k] === 'object' ? o[k].ts : o[k]); if (!to || tv > to) o[k] = v; }); return o; };
-
-/* banco de preguntas (vive en localStorage del generador): detecta cambios locales por huella */
-async function bankForSync() {
-  let bank = []; try { bank = JSON.parse(localStorage.getItem('quizfusion_bank_v1') || '[]'); } catch (e) {}
-  const snap = (await META.get('bankSnap')) || {}, tomb = await getTomb(), now = Date.now(); let ch = false;
-  bank.forEach(q => { if (snap[q.id] !== qHash(q) || !q.upd) { if (snap[q.id] !== qHash(q)) { q.upd = now; ch = true; } else if (!q.upd) { q.upd = 1; ch = true; } } });
-  const ids = new Set(bank.map(q => q.id));
-  Object.keys(snap).forEach(id => { if (!ids.has(id) && !tomb.bank[id]) { tomb.bank[id] = now; ch = true; } });
-  if (ch) { localStorage.setItem('quizfusion_bank_v1', JSON.stringify(bank)); await META.set('tomb', tomb); }
-  return bank;
-}
 
 async function syncNow() {
   if (!dbxLinked() || !SEC.key) { setSync('off'); return; }
@@ -1900,8 +1871,8 @@ async function syncPass() {
   /* 2) principal: cursos, banco, eliminaciones, ajustes */
   const mark = (await META.get('mark')) || {}, t0 = Date.now();
   let tomb = await getTomb();
-  const bankArr = await bankForSync();
-  const L = { courses: Object.fromEntries((await DB.all('courses')).map(c => [c.id, c])), bank: Object.fromEntries(bankArr.map(q => [q.id, q])), settings: { portal: (() => { const { token, ...p } = portalCfg(); return { ...p, upd: +(localStorage.getItem('cal_portal_upd') || 0) }; })() } };
+  const bankArr = await DB.all('bank'), bmeta = await DB.get('meta', 'bankmeta');
+  const L = { courses: Object.fromEntries((await DB.all('courses')).map(c => [c.id, c])), bank: Object.fromEntries(bankArr.map(q => [q.id, q])), settings: { portal: (() => { const { token, ...p } = portalCfg(); return { ...p, upd: +(localStorage.getItem('cal_portal_upd') || 0) }; })(), bankmeta: bmeta || { upd: 0 } } };
   let R = null;
   if (files['main.enc'] && files['main.enc'] !== revs['main.enc']) R = await decObj(await dbxDown(DBX_ROOT + '/main.enc'));
   if (R) {
@@ -1910,20 +1881,21 @@ async function syncPass() {
   }
   const Mc = mergeColl(L.courses, R ? R.courses : {}, tomb.courses), Mb = mergeColl(L.bank, R ? R.bank : {}, tomb.bank);
   const sp = R && R.settings && R.settings.portal && (R.settings.portal.upd || 0) > (L.settings.portal.upd || 0) ? R.settings.portal : L.settings.portal;
+  const sbm = R && R.settings && R.settings.bankmeta && (R.settings.bankmeta.upd || 0) > (L.settings.bankmeta.upd || 0) ? R.settings.bankmeta : L.settings.bankmeta;
+  if (sbm !== L.settings.bankmeta) await DB.putRaw('meta', sbm, 'bankmeta');
   /* aplicar en local */
   for (const [id, c] of Object.entries(Mc)) if (!L.courses[id] || (L.courses[id].upd || 0) !== (c.upd || 0)) await DB.putRaw('courses', c);
   for (const id of Object.keys(L.courses)) if (!Mc[id]) await DB.delRaw('courses', id);
-  const order = [...bankArr.map(q => q.id).filter(id => Mb[id]), ...Object.keys(Mb).filter(id => !L.bank[id])];
-  const newBank = order.map(id => Mb[id]);
-  if (JSON.stringify(newBank) !== JSON.stringify(bankArr)) localStorage.setItem('quizfusion_bank_v1', JSON.stringify(newBank));
-  await META.set('bankSnap', Object.fromEntries(newBank.map(q => [q.id, qHash(q)])));
+  let got = 0;
+  for (const [id, q] of Object.entries(Mb)) if (!L.bank[id] || (L.bank[id].upd || 0) !== (q.upd || 0)) { await DB.putRaw('bank', q); got++; }
+  for (const id of Object.keys(L.bank)) if (!Mb[id]) { await DB.delRaw('bank', id); got++; }
   if ((sp.upd || 0) > (L.settings.portal.upd || 0)) { const cur = portalCfg(); const { upd, ...p } = sp; savePortalCfg({ ...p, token: cur.token }); localStorage.setItem('cal_portal_upd', String(upd || 0)); }
   /* subir si cambió algo */
   const tombChanged = !R || ['exams', 'courses', 'bank', 'scans'].some(k => JSON.stringify(tomb[k]) !== JSON.stringify(R.tomb[k] || {}));
-  const localDirty = !R && (!files['main.enc'] || Object.values(L.courses).some(c => (c.upd || 0) > (mark.main || 0)) || bankArr.some(q => (q.upd || 0) > (mark.main || 0)) || (L.settings.portal.upd || 0) > (mark.main || 0) || ['exams', 'courses', 'bank', 'scans'].some(k => Object.values(tomb[k]).some(v => (typeof v === 'object' ? v.ts : v) > (mark.main || 0))));
-  const remoteDiffers = R && (!sameColl(Mc, R.courses) || !sameColl(Mb, R.bank) || (sp.upd || 0) !== (((R.settings || {}).portal || {}).upd || 0) || tombChanged);
+  const localDirty = !R && (!files['main.enc'] || Object.values(L.courses).some(c => (c.upd || 0) > (mark.main || 0)) || bankArr.some(q => (q.upd || 0) > (mark.main || 0)) || (L.settings.portal.upd || 0) > (mark.main || 0) || (L.settings.bankmeta.upd || 0) > (mark.main || 0) || ['exams', 'courses', 'bank', 'scans'].some(k => Object.values(tomb[k]).some(v => (typeof v === 'object' ? v.ts : v) > (mark.main || 0))));
+  const remoteDiffers = R && (!sameColl(Mc, R.courses) || !sameColl(Mb, R.bank) || (sp.upd || 0) !== (((R.settings || {}).portal || {}).upd || 0) || (sbm.upd || 0) !== (((R.settings || {}).bankmeta || {}).upd || 0) || tombChanged);
   if (localDirty || remoteDiffers) {
-    const body = await encObj({ v: 1, saved: new Date().toISOString(), courses: Mc, bank: Mb, tomb, settings: { portal: sp } });
+    const body = await encObj({ v: 1, saved: new Date().toISOString(), courses: Mc, bank: Mb, tomb, settings: { portal: sp, bankmeta: sbm } });
     revs['main.enc'] = await dbxUp(DBX_ROOT + '/main.enc', body, files['main.enc'] || null);
   } else if (files['main.enc']) revs['main.enc'] = files['main.enc'];
   mark.main = t0;
@@ -1966,8 +1938,8 @@ async function syncPass() {
     q.shift(); await META.set('imgq', q);
   }
   /* 5) refrescar la pantalla si llegó algo */
-  const sig = JSON.stringify([Object.keys(Mc).length, Object.keys(Mb).length, revs]);
-  if (sig !== SYNC.sig) { SYNC.sig = sig; await loadAll(); if (!$('#modal') || $('#modal').classList.contains('hidden')) { if (st.view !== 'scan' && st.view !== 'gen') render(); } }
+  const sig = JSON.stringify([Object.keys(Mc).length, Object.keys(Mb).length, revs, sbm.upd || 0]);
+  if (sig !== SYNC.sig || got) { SYNC.sig = sig; if (CJ.bc) CJ.bc.postMessage({ t: 'synced' }); await loadAll(); if (!$('#modal') || $('#modal').classList.contains('hidden')) { if (!['scan', 'gen', 'banco'].includes(st.view)) render(); } }
 }
 async function adoptRemoteVault(rl) {
   const pass = await askPass('Tu Dropbox ya tiene datos del Calificador protegidos con otra clave (la del otro equipo). Escríbela para unir este equipo a esos datos. Lo que tengas aquí se conserva y se suma.');
@@ -2149,7 +2121,8 @@ async function importZip(buf) {
   setInterval(() => { if (document.visibilityState === 'visible') syncSoon(10); }, 120000);
   addEventListener('online', () => syncSoon(500)); addEventListener('offline', () => setSync('offline'));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncSoon(300); });
-  addEventListener('storage', ev => { if (ev.key === 'quizfusion_bank_v1') syncSoon(); });
+  if (CJ.bc) CJ.bc.onmessage = ev => { if (ev.data && ev.data.t === 'changed') { syncSoon(); DB.all('bank').then(b => st.bank = b); } };
+  CJ.migrateBank().then(n => { if (n) { toast(`Tu banco de preguntas (${n}) pasó al nuevo 📚 Banco`); syncSoon(500); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>

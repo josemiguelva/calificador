@@ -52,14 +52,27 @@ C. INSTALAR
 - Navegador: en el PC Chrome, Edge o Brave; en Android Chrome (o Brave); en iPhone/iPad Safari. Cada
   navegador guarda sus propios datos: usa siempre el mismo en cada equipo (la sincronización los une).
 
-D. BANCO DE PREGUNTAS
---------------------
-- Un solo banco central, clasificable por Banco/colección, Área, Tema, Curso y Dificultad
-  (🏷️ Clasificar las preguntas visibles, ✏️ en cada pregunta, o líneas "#tema: …" al pegar).
-- Filtra arriba del banco; "Usar solo las preguntas que se ven" arma el examen solo con esas.
-- 📊 Banco a Excel (CSV) exporta con la clasificación y se vuelve a importar igual.
-- El tema de cada pregunta alimenta 📊 Estadística → "Por tema" y las sugerencias "📚 Repasa: …" del portal
-  (solo nombres de temas; nunca preguntas ni respuestas).
+D. 📚 BANCO DE PREGUNTAS (pestaña propia; pensada para el PC)
+--------------------------------------------------------------
+- Izquierda: carpetas por Curso › Tema (o Área, Banco, Dificultad, Estado o un campo tuyo) y listas
+  inteligentes (sin clasificar, sin respuesta, para revisar, borradores, bajo acierto, duplicadas, papelera).
+- Centro: la lista. Derecha: el editor (o la edición en bloque si hay varias seleccionadas).
+- Seleccionar: clic, Ctrl+clic, Shift+clic, arrastrar sobre la lista, Shift + pasar el mouse, Ctrl+A.
+- Arrastrar preguntas a una carpeta = clasificarlas (con Alt: copiarlas). Clic derecho = todas las opciones.
+- Atajos: ? los muestra todos. N nueva · C/T/R/B/S curso, tema, área, banco, estado · 1/2/3 dificultad ·
+  F fijar · E al próximo examen · Ctrl+D duplicar · Supr papelera · Ctrl+Z/Ctrl+Y deshacer/rehacer.
+- Código de cada pregunta: CURSO-TEMA-0001 (p. ej. BBA-ENZ-0032). Cursos, temas, campos propios y códigos en ⚙.
+- Texto: **negrita**, *cursiva*, x₂/x² con botones o Ctrl+= / Ctrl+Shift+=, ecuaciones LaTeX entre $…$
+  (con química: $\ce{SO4^2-}$). Botón ⚗ convierte H2O→H₂O, SO4 2-→SO₄²⁻, A<=>B→A⇌B, 1x10E-4→1×10⁻⁴… con
+  vista previa para aceptar cada cambio.
+- Correcta: toca ○ en la alternativa (o Alt+1…5). En texto: línea "RC: B" (también Respuesta:, ##, *, ✓, (x),
+  clave al final 1-B 2-C…; en Word, la alternativa en negrita/resaltada/subrayada).
+- Importar (Ctrl+I, pegar con Ctrl+V o soltar archivos): Word, Excel, CSV, texto, Aiken, GIFT, Moodle XML, JSON.
+  Reconoce preguntas con o sin número y alternativas en cualquier formato; muestra una revisión con avisos
+  y posibles duplicadas antes de agregar.
+- Exportar (Ctrl+E): Word con ecuaciones editables, imprimir/PDF, Excel, JSON, Moodle XML, GIFT, Aiken, texto.
+- En ✏️ Generar eliges: las preguntas marcadas 🛒 en el Banco, por filtros, o una tabla de especificaciones
+  (cuántas de cada tema/dificultad). También "📄 Formas a Word".
 
 D2. PASAR TU BANCO DE PREGUNTAS ACTUAL (una vez)
 -----------------------------------------------

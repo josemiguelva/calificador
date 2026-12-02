@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banco de preguntas · Calificador</title>
+<link rel="stylesheet" href="katex/katex.min.css">
+<script src="katex/katex.min.js"></script>
+<script src="katex/mhchem.min.js"></script>
+<script src="katex/mml2omml.min.js"></script>
+<script src="datos.js"></script>
+<script src="exporta.js"></script>
+<style>
+  :root { --acc:#1f5fa8; --acc2:#e8f0fb; --ok:#0d7a35; --okb:#e3f5e8; --bad:#b42318; --badb:#fde4e4; --warn:#9a6700; --warnb:#fff3d6; --mut:#667085; --bd:#e3e7ee; --bg:#f3f5f9; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size:13px; color:#1d2433; background:var(--bg); overflow:hidden; }
+  button { font:inherit; cursor:pointer; border:1px solid #c9d0da; background:#fff; border-radius:7px; padding:5px 9px; color:#1d2433; }
+  button:hover { background:#f4f6fa; } button.p { background:var(--acc); color:#fff; border-color:var(--acc); } button.p:hover { background:#174c87; }
+  button.w { color:var(--bad); border-color:#f0c5c1; } button.sm { padding:3px 7px; font-size:12px; } button.on { background:var(--acc2); border-color:var(--acc); color:var(--acc); }
+  input[type=text], input[type=search], input[type=number], select, textarea { font:inherit; border:1px solid #c3cad5; border-radius:7px; padding:5px 7px; background:#fff; color:inherit; width:100%; }
+  textarea { resize:vertical; min-height:36px; line-height:1.45; }
+  .top { height:48px; display:flex; align-items:center; gap:6px; padding:0 10px; background:#fff; border-bottom:1px solid var(--bd); }
+  .top h1 { font-size:15px; margin:0 8px 0 2px; color:var(--acc); white-space:nowrap; }
+  .top .sp { flex:1; } .top input[type=search] { max-width:320px; }
+  .grid { display:grid; grid-template-columns:230px minmax(0,1fr) 440px; height:calc(100% - 48px); }
+  .pane { overflow:auto; border-right:1px solid var(--bd); background:#fff; }
+  .tree { padding:8px 4px 40px; }
+  .tree .gh { font-size:11px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; margin:12px 8px 4px; display:flex; justify-content:space-between; align-items:center; }
+  .tree .gh select { width:auto; font-size:11px; padding:1px 4px; }
+  .nd { display:flex; align-items:center; gap:4px; padding:4px 8px; border-radius:6px; cursor:pointer; user-select:none; white-space:nowrap; }
+  .nd:hover { background:#f1f4f9; } .nd.on { background:var(--acc2); color:var(--acc); font-weight:600; }
+  .nd .n { margin-left:auto; color:var(--mut); font-size:11px; font-weight:400; } .nd.drop { outline:2px dashed var(--acc); background:#eef5ff; }
+  .nd .cv { width:14px; color:var(--mut); font-size:10px; text-align:center; } .nd.l2 { padding-left:24px; } .nd .code { font-family:ui-monospace, monospace; font-size:11px; color:var(--mut); }
+  .listbar { display:flex; gap:6px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--bd); background:#fafbfd; position:sticky; top:0; z-index:2; }
+  .listbar .cnt { color:var(--mut); } .listbar select { width:auto; }
+  .rows { user-select:none; }
+  .row { display:grid; grid-template-columns:118px minmax(0,1fr) 86px; gap:8px; padding:7px 10px; border-bottom:1px solid #eef0f4; cursor:default; position:relative; }
+  .row:hover { background:#f7f9fc; } .row.sel { background:#e6effb; } .row.foc { box-shadow:inset 3px 0 0 var(--acc); }
+  .row .c { font-family:ui-monospace, monospace; font-size:11.5px; color:#475467; } .row .t { overflow:hidden; } .row .t .s { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .u { text-align:right; font-size:11px; color:var(--mut); } .row.trash { opacity:.6; } .row.dropb::before { content:''; position:absolute; left:0; right:0; top:-1px; height:2px; background:var(--acc); }
+  .chip { display:inline-block; font-size:10.5px; padding:0 6px; border-radius:8px; background:#eef2f8; color:#33415c; margin:3px 3px 0 0; }
+  .chip.d1 { background:var(--okb); color:#0a5c28; } .chip.d2 { background:var(--warnb); color:#7a4a00; } .chip.d3 { background:var(--badb); color:#8f1d14; } .chip.w { background:var(--badb); color:#8f1d14; } .chip.st { background:#efe9fb; color:#5b3a9c; }
+  .ed { padding:10px 12px 60px; } .ed h3 { margin:12px 0 5px; font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+  .f2 { display:grid; grid-template-columns:1fr 1fr; gap:6px 8px; } .f2 label, .lab { display:flex; flex-direction:column; gap:2px; font-size:11.5px; color:#475467; }
+  .seg { display:inline-flex; border:1px solid #c3cad5; border-radius:7px; overflow:hidden; } .seg button { border:0; border-radius:0; border-right:1px solid #c3cad5; } .seg button:last-child { border-right:0; }
+  .tb { display:flex; flex-wrap:wrap; gap:3px; margin:4px 0; } .tb button { padding:2px 7px; font-size:12px; }
+  .pv { border:1px dashed #d5dbe4; border-radius:8px; padding:7px 9px; background:#fcfdff; margin-top:4px; font-size:13.5px; line-height:1.5; min-height:26px; }
+  .alt { display:grid; grid-template-columns:28px 16px 18px minmax(0,1fr) 26px; gap:4px; align-items:start; margin:3px 0; }
+  .alt .ck { width:26px; height:26px; border-radius:50%; border:2px solid #b9c1cc; background:#fff; padding:0; font-size:13px; color:#fff; }
+  .alt .ck.on { background:var(--ok); border-color:var(--ok); } .alt .hd { cursor:grab; color:#98a2b3; padding-top:6px; text-align:center; } .alt .lt { padding-top:6px; font-weight:700; color:#475467; }
+  .alt.dragging { opacity:.4; } .alt.dropb { box-shadow:0 -2px 0 var(--acc); }
+  .alt textarea { min-height:30px; padding:4px 6px; }
+  .hist div, .uso div { font-size:12px; padding:3px 0; border-bottom:1px solid #f0f2f5; }
+  .empty { color:var(--mut); text-align:center; padding:40px 14px; }
+  .menu { position:fixed; z-index:60; background:#fff; border:1px solid #d0d6df; border-radius:9px; box-shadow:0 8px 28px rgba(16,24,40,.18); padding:4px; min-width:230px; max-height:80vh; overflow:auto; font-size:13px; }
+  .menu .mi { display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:6px; cursor:pointer; white-space:nowrap; }
+  .menu .mi:hover, .menu .mi.act { background:var(--acc2); } .menu .mi .k { margin-left:auto; color:var(--mut); font-size:11px; padding-left:16px; } .menu .sepm { height:1px; background:var(--bd); margin:4px 2px; }
+  .menu .mi.dis { opacity:.45; pointer-events:none; } .menu input { margin:2px 0 4px; }
+  .ovl { position:fixed; inset:0; background:rgba(15,23,42,.45); z-index:50; display:flex; align-items:center; justify-content:center; padding:14px; }
+  .dlg { background:#fff; border-radius:14px; width:min(1100px,100%); max-height:94vh; display:flex; flex-direction:column; }
+  .dlg header { padding:12px 16px; border-bottom:1px solid var(--bd); display:flex; align-items:center; gap:8px; } .dlg header h2 { font-size:16px; margin:0; color:var(--acc); flex:1; }
+  .dlg .bd { padding:12px 16px; overflow:auto; flex:1; } .dlg footer { padding:10px 16px; border-top:1px solid var(--bd); display:flex; gap:8px; justify-content:flex-end; align-items:center; flex-wrap:wrap; }
+  .irow { display:grid; grid-template-columns:26px minmax(0,1fr) 220px; gap:8px; padding:8px; border-bottom:1px solid #eef0f4; }
+  .irow .ok { color:var(--ok); font-weight:600; } .irow .src { font-size:11px; color:var(--mut); white-space:pre-wrap; max-height:80px; overflow:auto; }
+  .hint { font-size:11.5px; color:var(--mut); } .flex { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  table.t { border-collapse:collapse; width:100%; } table.t td, table.t th { border-bottom:1px solid #eef0f4; padding:4px 6px; text-align:left; vertical-align:middle; } table.t th { font-size:11px; color:var(--mut); }
+  .kbd { font-family:ui-monospace, monospace; background:#f1f3f7; border:1px solid #d6dbe3; border-bottom-width:2px; border-radius:5px; padding:0 5px; font-size:11px; }
+  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#1d2433; color:#fff; padding:8px 14px; border-radius:9px; z-index:90; font-size:13px; }
+  .toast button { margin-left:10px; background:none; color:#9cc3ff; border:0; padding:0; text-decoration:underline; }
+  .chg { display:flex; gap:8px; align-items:center; padding:3px 0; font-size:12.5px; } .chg del { color:#8f1d14; } .chg ins { color:#0a5c28; text-decoration:none; font-weight:600; }
+  .mob { display:none; }
+  @media (max-width:900px) {
+    .grid { grid-template-columns:1fr; } .pane.treep, .pane.edp { display:none; } .pane.treep.show { display:block; position:fixed; inset:48px 20% 0 0; z-index:30; box-shadow:4px 0 18px rgba(0,0,0,.2); }
+    .pane.edp.show { display:block; position:fixed; inset:48px 0 0 0; z-index:31; } .mob { display:inline-block; } .top h1 { display:none; } .hide-m { display:none; }
+    .row { grid-template-columns:96px minmax(0,1fr); } .row .u { display:none; }
+    .top { gap:4px; padding:0 6px; } .top .lbl, .top .sp, #bHelp { display:none; } .top input[type=search] { flex:1; min-width:80px; } .top button { padding:5px 7px; }
+  }
+  .locked { font-family:system-ui; max-width:460px; margin:80px auto; text-align:center; padding:20px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <button class="mob" id="bTree" title="Carpetas">☰</button>
+  <h1>📚 Banco</h1>
+  <input type="search" id="q" placeholder="Buscar (/)… código, texto, tema">
+  <button id="bNew" title="Nueva pregunta (N)">＋<span class="lbl"> Nueva</span></button>
+  <button id="bImp" title="Importar (Ctrl+I)">⬇<span class="lbl"> Importar</span></button>
+  <button id="bExp" title="Exportar (Ctrl+E)">⬆<span class="lbl"> Exportar</span></button>
+  <span class="sp"></span>
+  <button id="bUndo" class="hide-m" title="Deshacer (Ctrl+Z)">↶</button><button id="bRedo" class="hide-m" title="Rehacer (Ctrl+Y)">↷</button>
+  <button id="bCart" title="Preguntas elegidas para el próximo examen">🛒 <span id="nCart">0</span></button>
+  <button id="bCfg" title="Cursos, temas, campos y códigos">⚙</button>
+  <button id="bHelp" title="Atajos (?)">?</button>
+</div>
+<div class="grid">
+  <div class="pane treep" id="treeP"><div class="tree" id="tree"></div></div>
+  <div class="pane" id="listP">
+    <div class="listbar"><span class="cnt" id="cnt"></span><span style="flex:1"></span>
+      <label class="hint">Orden <select id="sort"><option value="code">Código</option><option value="recent">Recientes</option><option value="tema">Tema</option><option value="dif">Dificultad</option><option value="p">Acierto (menor primero)</option><option value="manual">Manual (arrastrar)</option></select></label></div>
+    <div class="rows" id="rows" tabindex="0"></div>
+  </div>
+  <div class="pane edp" id="edP"><div class="ed" id="ed"></div></div>
+</div>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = CJ.esc;
+let B = [], M = null, QS = {}, GR = null;
+const S = { node: { k: 'all' }, sel: new Set(), anchor: null, focus: null, limit: 400, group: localStorage.getItem('bank_group') || 'curso', open: new Set(JSON.parse(localStorage.getItem('bank_open') || '[]')) };
+const UNDO = [], REDO = [];
+const clone = o => o == null ? null : JSON.parse(JSON.stringify(o));
+function toast(msg, act, ms = 3500) { $$('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = esc(msg); if (act) { const b = document.createElement('button'); b.textContent = act.label; b.onclick = () => { act.fn(); t.remove(); }; t.appendChild(b); } document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+const byId = id => B.find(q => q.id === id);
+const live = () => B.filter(q => !q.trash);
+const fieldsList = () => M.fields;
+
+/* ---------------- guardar con deshacer ---------------- */
+async function commit(label, before, after) {   // before/after: Map id → registro|null
+  const put = [], del = [];
+  after.forEach((r, id) => { if (r) put.push(r); else del.push(id); });
+  if (put.length) await DB.putMany('bank', put);
+  if (del.length) await DB.delMany('bank', del);
+  put.forEach(r => { const i = B.findIndex(q => q.id === r.id); if (i >= 0) B[i] = r; else B.push(r); });
+  B = B.filter(q => !del.includes(q.id)); GR = null;
+  if (label) { UNDO.push({ label, before, after: new Map([...after].map(([k, v]) => [k, clone(v)])) }); if (UNDO.length > 80) UNDO.shift(); REDO.length = 0; }
+  if (MDIRTY) { MDIRTY = false; await CJ.saveBankMeta(M); }
+}
+let MDIRTY = false;
+async function change(qs, fn, label) {
+  if (!qs.length) return;
+  const before = new Map(qs.map(q => [q.id, clone(q)])), after = new Map();
+  qs.forEach(q => { const c = q.curso, t = q.tema; fn(q); if (q.curso !== c || q.tema !== t || !q.code) { CJ.assignCode(M, B, q); MDIRTY = true; } after.set(q.id, q); });
+  await commit(label, before, after); render();
+}
+async function undo(redo) {
+  const st = redo ? REDO : UNDO, op = st.pop(); if (!op) { toast(redo ? 'Nada para rehacer' : 'Nada para deshacer'); return; }
+  const target = redo ? op.after : op.before, m = new Map([...target].map(([k, v]) => [k, clone(v)]));
+  await commit(null, null, m); (redo ? UNDO : REDO).push(op);
+  toast((redo ? 'Rehecho: ' : 'Deshecho: ') + op.label); render();
+}
+
+/* ---------------- árbol ---------------- */
+const GROUPS = { curso: ['curso', 'tema'], area: ['area', 'tema'], banco: ['banco'], dif: ['dif'], estado: ['estado'] };
+const gLabel = (k, v) => !v ? `(sin ${({ curso: 'curso', tema: 'tema', area: 'área', banco: 'banco', dif: 'dificultad', estado: 'estado' })[k] || 'valor'})` : k === 'curso' ? CJ.cursoName(M, v) : k === 'dif' ? CJ.DIF[v] : k === 'estado' ? CJ.ESTADOS[v] || v : v;
+const gVal = (q, k) => k.startsWith('f:') ? (q.fields || {})[k.slice(2)] || '' : (q[k] || '');
+function groupKeys() { if (S.group.startsWith('f:')) return [S.group]; return GROUPS[S.group] || GROUPS.curso; }
+const SMART = [['all', '📚 Todas'], ['cart', '🛒 Para el próximo examen'], ['uncl', '🏷️ Sin clasificar'], ['noans', '⚠️ Sin respuesta o incompletas'], ['revisar', '🔎 Para revisar'], ['borrador', '📝 Borradores'], ['fixed', '📌 Fijas en todas las formas'], ['lowp', '📉 Bajo acierto (<40 %)'], ['used', '📈 Ya usadas en exámenes'], ['dup', '👯 Posibles duplicadas'], ['trash', '🗑️ Papelera']];
+function smartMatch(id, q) {
+  if (id === 'trash') return !!q.trash; if (q.trash) return false;
+  switch (id) {
+    case 'all': return true; case 'cart': return CJ.cart.get().includes(q.id); case 'uncl': return !q.curso || !q.tema;
+    case 'noans': return !(q.corrects || []).length || q.alternatives.length < 2 || !q.question.trim(); case 'revisar': return q.estado === 'revisar'; case 'borrador': return q.estado === 'borrador';
+    case 'fixed': return q.fixed; case 'lowp': { const s = qstat(q.id); return s && s.n >= 5 && s.p < 0.4; } case 'used': return !!qstat(q.id); case 'dup': return DUPS && DUPS.has(q.id);
+  }
+}
+let DUPS = null;
+function findDups() {
+  const L = live(), G = L.map(q => CJ.qGrams(q)), out = new Map();
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const s = CJ.sim(G[i], G[j]); if (s >= 0.8) { out.set(L[i].id, L[j]); out.set(L[j].id, L[i]); } }
+  return out;
+}
+function qstat(id) { const a = QS[id]; if (!a || !a.length) return null; const n = a.reduce((s, x) => s + x.n, 0); return { n, p: n ? a.reduce((s, x) => s + x.p * x.n, 0) / n : 0, ex: a.length }; }
+function nodeMatch(q, nd = S.node) {
+  if (nd.k === 'smart') return smartMatch(nd.id, q);
+  if (q.trash) return false;
+  if (nd.k === 'all') return true;
+  return Object.entries(nd.set).every(([k, v]) => gVal(q, k) === v);
+}
+function renderTree() {
+  const keys = groupKeys(), L = live(), tree = {};
+  L.forEach(q => { const a = gVal(q, keys[0]); (tree[a] = tree[a] || { n: 0, sub: {} }).n++; if (keys[1]) { const b = gVal(q, keys[1]); tree[a].sub[b] = (tree[a].sub[b] || 0) + 1; } });
+  const isOn = nd => JSON.stringify(nd) === JSON.stringify(S.node);
+  const sortK = (k, arr) => arr.sort((x, y) => (!x) - (!y) || (k === 'curso' ? (M.cursos.findIndex(c => c.code === x) - M.cursos.findIndex(c => c.code === y)) : String(gLabel(k, x)).localeCompare(gLabel(k, y), 'es')));
+  let h = SMART.map(([id, n]) => { const nd = { k: 'smart', id }; const c = id === 'dup' ? (DUPS ? DUPS.size : '…') : B.filter(q => smartMatch(id, q)).length; if (!c && !['all', 'trash', 'cart', 'dup'].includes(id)) return ''; return `<div class="nd ${isOn(nd) || (id === 'all' && S.node.k === 'all') ? 'on' : ''}" data-nd='${esc(JSON.stringify(id === 'all' ? { k: 'all' } : nd))}'>${n}<span class="n">${c}</span></div>`; }).join('');
+  const opts = [['curso', 'Curso › Tema'], ['area', 'Área › Tema'], ['banco', 'Banco / colección'], ['dif', 'Dificultad'], ['estado', 'Estado'], ...M.fields.filter(f => f.type === 'lista' || f.type === 'texto').map(f => ['f:' + f.key, f.label])];
+  h += `<div class="gh"><span>Agrupar por</span><select id="gsel">${opts.map(([v, n]) => `<option value="${v}" ${S.group === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`;
+  sortK(keys[0], Object.keys(tree)).forEach(a => {
+    const nd = { k: 'grp', set: { [keys[0]]: a } }, open = S.open.has(keys[0] + ':' + a), subs = keys[1] ? sortK(keys[1], Object.keys(tree[a].sub)) : [];
+    h += `<div class="nd ${isOn(nd) ? 'on' : ''}" data-nd='${esc(JSON.stringify(nd))}' title="Suelta aquí preguntas para clasificarlas">${subs.length ? `<span class="cv" data-tog="${esc(keys[0] + ':' + a)}">${open ? '▾' : '▸'}</span>` : '<span class="cv"></span>'}${keys[0] === 'curso' && a ? `<span class="code">${esc(a)}</span> ` : ''}${esc(gLabel(keys[0], a))}<span class="n">${tree[a].n}</span></div>`;
+    if (open) subs.forEach(b => { const n2 = { k: 'grp', set: { [keys[0]]: a, [keys[1]]: b } }; const tc = keys[1] === 'tema' && b ? (M.temas.find(t => t.name === b) || {}).code : ''; h += `<div class="nd l2 ${isOn(n2) ? 'on' : ''}" data-nd='${esc(JSON.stringify(n2))}'>${tc ? `<span class="code">${esc(tc)}</span> ` : ''}${esc(gLabel(keys[1], b))}<span class="n">${tree[a].sub[b]}</span></div>`; });
+  });
+  h += `<div class="gh"><span>Vistas guardadas</span><button class="sm" id="vSave" title="Guardar la carpeta y búsqueda actual">＋</button></div>` + (M.views || []).map((v, i) => `<div class="nd" data-view="${i}">⭐ ${esc(v.name)}<span class="n" data-vdel="${i}" title="Borrar">✕</span></div>`).join('');
+  $('#tree').innerHTML = h;
+}
+$('#tree').addEventListener('click', e => {
+  const tg = e.target.closest('[data-tog]'); if (tg) { const k = tg.dataset.tog; S.open.has(k) ? S.open.delete(k) : S.open.add(k); localStorage.setItem('bank_open', JSON.stringify([...S.open])); renderTree(); return; }
+  const vd = e.target.closest('[data-vdel]'); if (vd) { e.stopPropagation(); if (confirm('¿Borrar esta vista guardada?')) { M.views.splice(+vd.dataset.vdel, 1); CJ.saveBankMeta(M); renderTree(); } return; }
+  const vw = e.target.closest('[data-view]'); if (vw) { const v = M.views[+vw.dataset.view]; S.node = v.node; $('#q').value = v.q || ''; S.group = v.group || S.group; renderAll(); return; }
+  const n = e.target.closest('[data-nd]'); if (!n) return;
+  S.node = JSON.parse(n.dataset.nd); S.limit = 400;
+  if (S.node.k === 'grp') { const k0 = Object.keys(S.node.set)[0]; S.open.add(k0 + ':' + S.node.set[k0]); }
+  if (S.node.k === 'smart' && S.node.id === 'dup' && !DUPS) { toast('Buscando preguntas parecidas…'); setTimeout(() => { DUPS = findDups(); renderAll(); }, 30); }
+  $('#treeP').classList.remove('show'); renderAll();
+});
+$('#tree').addEventListener('change', e => { if (e.target.id === 'gsel') { S.group = e.target.value; localStorage.setItem('bank_group', S.group); S.node = { k: 'all' }; renderAll(); } });
+$('#tree').addEventListener('contextmenu', e => { const n = e.target.closest('[data-nd]'); if (!n) return; e.preventDefault(); nodeMenu(JSON.parse(n.dataset.nd), e.clientX, e.clientY); });
+document.addEventListener('click', e => { if (e.target.id === 'vSave') { const name = prompt('Nombre de la vista (por ejemplo, "Parcial 1 – Lab"):'); if (!name) return; M.views.push({ name, node: S.node, q: $('#q').value, group: S.group }); CJ.saveBankMeta(M); renderTree(); } });
+/* soltar preguntas sobre el árbol */
+$('#tree').addEventListener('dragover', e => { const n = e.target.closest('[data-nd]'); if (!n || !e.dataTransfer.types.includes('text/x-cal-ids')) return; const nd = JSON.parse(n.dataset.nd); if (nd.k === 'grp' || (nd.k === 'smart' && ['trash', 'cart', 'revisar', 'borrador', 'fixed'].includes(nd.id))) { e.preventDefault(); e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move'; $$('.nd.drop').forEach(x => x.classList.remove('drop')); n.classList.add('drop'); } });
+$('#tree').addEventListener('dragleave', e => { const n = e.target.closest('[data-nd]'); if (n) n.classList.remove('drop'); });
+$('#tree').addEventListener('drop', async e => {
+  const n = e.target.closest('[data-nd]'); $$('.nd.drop').forEach(x => x.classList.remove('drop')); if (!n) return; e.preventDefault();
+  const ids = JSON.parse(e.dataTransfer.getData('text/x-cal-ids') || '[]'), qs = ids.map(byId).filter(Boolean), nd = JSON.parse(n.dataset.nd);
+  if (nd.k === 'smart') {
+    if (nd.id === 'trash') return toTrash(qs); if (nd.id === 'cart') return cartAdd(qs);
+    if (nd.id === 'fixed') return change(qs, q => q.fixed = true, 'Fijar');
+    return change(qs, q => q.estado = nd.id, 'Estado: ' + CJ.ESTADOS[nd.id]);
+  }
+  if (e.altKey) return duplicate(qs, nd.set);
+  await change(qs, q => applySet(q, nd.set), `Clasificar ${qs.length} en ${Object.entries(nd.set).map(([k, v]) => gLabel(k, v)).join(' › ')}`);
+  toast(`${qs.length} pregunta(s) → ${Object.entries(nd.set).map(([k, v]) => gLabel(k, v)).join(' › ')}`, { label: 'Deshacer', fn: () => undo() });
+});
+function applySet(q, set) { Object.entries(set).forEach(([k, v]) => { if (k.startsWith('f:')) { q.fields = q.fields || {}; if (v) q.fields[k.slice(2)] = v; else delete q.fields[k.slice(2)]; } else if (v) q[k] = v; else delete q[k]; }); }
+
+/* ---------------- lista ---------------- */
+let VIS = [];
+function visible() {
+  const t = CJ.deacc($('#q').value.trim()).toLowerCase(), words = t.split(/\s+/).filter(Boolean);
+  let a = B.filter(q => nodeMatch(q));
+  if (words.length) a = a.filter(q => { const h = CJ.deacc([q.code, ...(q.codes || []), CJ.plain(q.question), ...q.alternatives.map(x => CJ.plain(x.text)), q.tema, q.area, q.banco, CJ.cursoName(M, q.curso), ...Object.values(q.fields || {})].join(' ')).toLowerCase(); return words.every(w => h.includes(w)); });
+  const s = $('#sort').value, nat = (x, y) => String(x || '~').localeCompare(String(y || '~'), 'es', { numeric: true });
+  a.sort(s === 'recent' ? (x, y) => (y.upd || 0) - (x.upd || 0) : s === 'tema' ? (x, y) => nat(x.tema, y.tema) || nat(x.code, y.code) : s === 'dif' ? (x, y) => nat(x.dif, y.dif) || nat(x.code, y.code)
+    : s === 'p' ? (x, y) => ((qstat(x.id) || { p: 2 }).p - (qstat(y.id) || { p: 2 }).p) : s === 'manual' ? (x, y) => (x.order ?? 1e9) - (y.order ?? 1e9) || nat(x.code, y.code) : (x, y) => nat(x.code, y.code));
+  return a;
+}
+function rowHTML(q) {
+  const w = !(q.corrects || []).length ? '<span class="chip w">sin respuesta</span>' : q.alternatives.length > 5 ? `<span class="chip w">${q.alternatives.length} alternativas</span>` : '';
+  const s = qstat(q.id), cart = CART.has(q.id);
+  return `<div class="row ${S.sel.has(q.id) ? 'sel' : ''} ${S.focus === q.id ? 'foc' : ''} ${q.trash ? 'trash' : ''}" data-id="${q.id}" ${S.sel.has(q.id) ? 'draggable="true"' : ''}>
+    <div class="c">${esc(q.code || '—')}${q.fixed ? ' 📌' : ''}${cart ? ' 🛒' : ''}</div>
+    <div class="t"><div class="s">${esc(CJ.plain(q.question))}</div>${w}${q.curso ? `<span class="chip">${esc(q.curso)}</span>` : ''}${q.tema ? `<span class="chip">${esc(q.tema)}</span>` : ''}${q.dif ? `<span class="chip d${q.dif}">${CJ.DIF[q.dif]}</span>` : ''}${q.estado && q.estado !== 'lista' ? `<span class="chip st">${CJ.ESTADOS[q.estado]}</span>` : ''}${q.banco ? `<span class="chip">${esc(q.banco)}</span>` : ''}</div>
+    <div class="u">${s ? `${s.ex} ex · ${Math.round(s.p * 100)} %` : ''}</div></div>`;
+}
+let CART = new Set();
+function renderList() {
+  CART = new Set(CJ.cart.get()); $('#nCart').textContent = CART.size;
+  VIS = visible();
+  $('#cnt').textContent = `${VIS.length} pregunta${VIS.length === 1 ? '' : 's'}${S.sel.size ? ` · ${S.sel.size} seleccionada${S.sel.size === 1 ? '' : 's'}` : ''}`;
+  $('#rows').innerHTML = VIS.length ? VIS.slice(0, S.limit).map(rowHTML).join('') + (VIS.length > S.limit ? `<div class="empty"><button id="more">Mostrar ${Math.min(400, VIS.length - S.limit)} más</button></div>` : '')
+    : `<div class="empty">${B.length ? 'Ninguna pregunta aquí.' : 'El banco está vacío. Crea una pregunta (N) o importa un archivo o texto (Ctrl+I). También puedes soltar archivos aquí.'}</div>`;
+}
+function renderAll() { renderTree(); renderList(); renderEditor(); }
+function render() { renderTree(); renderList(); if (!editingNow()) renderEditor(); else refreshEditorChips(); }
+const editingNow = () => { const a = document.activeElement; return a && $('#ed').contains(a) && /TEXTAREA|INPUT|SELECT/.test(a.tagName); };
+$('#q').addEventListener('input', () => { S.limit = 400; renderList(); });
+$('#sort').addEventListener('change', renderList);
+$('#rows').addEventListener('click', e => { if (e.target.id === 'more') { S.limit += 400; renderList(); } });
+
+/* selección: clic, Ctrl+clic, Shift+clic, arrastrar sobre filas (pintar), Shift + pasar el mouse */
+let PAINT = null;
+function selectOnly(id) { S.sel = new Set([id]); S.anchor = id; S.focus = id; }
+function rangeTo(id) { const ids = VIS.map(q => q.id), a = ids.indexOf(S.anchor ?? id), b = ids.indexOf(id); if (a < 0 || b < 0) return; ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => S.sel.add(x)); S.focus = id; }
+function syncSel() { $$('#rows .row').forEach(r => { const on = S.sel.has(r.dataset.id); r.classList.toggle('sel', on); r.classList.toggle('foc', S.focus === r.dataset.id); if (on) r.setAttribute('draggable', 'true'); else r.removeAttribute('draggable'); }); $('#cnt').textContent = `${VIS.length} pregunta${VIS.length === 1 ? '' : 's'}${S.sel.size ? ` · ${S.sel.size} seleccionada${S.sel.size === 1 ? '' : 's'}` : ''}`; }
+$('#rows').addEventListener('mousedown', e => {
+  const r = e.target.closest('.row'); if (!r || e.button !== 0) return;
+  const id = r.dataset.id;
+  if (e.ctrlKey || e.metaKey) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); S.anchor = id; S.focus = id; }
+  else if (e.shiftKey) rangeTo(id);
+  else if (S.sel.has(id) && S.sel.size > 1) { S.focus = id; PEND = id; return syncSel(); }   // puede ser el inicio de un arrastre
+  else { selectOnly(id); PAINT = { on: true, start: id }; }
+  syncSel(); renderEditor();
+});
+$('#rows').addEventListener('mouseover', e => {
+  const r = e.target.closest('.row'); if (!r) return;
+  if (PAINT && PAINT.on && e.buttons === 1) { const ids = VIS.map(q => q.id), a = ids.indexOf(PAINT.start), z = ids.indexOf(r.dataset.id); S.sel = new Set(ids.slice(Math.min(a, z), Math.max(a, z) + 1)); S.focus = r.dataset.id; syncSel(); clearTimeout(PAINT_T); PAINT_T = setTimeout(renderEditor, 120); }
+  else if (e.shiftKey && !e.buttons && !S.sel.has(r.dataset.id)) { S.sel.add(r.dataset.id); S.focus = r.dataset.id; syncSel(); clearTimeout(PAINT_T); PAINT_T = setTimeout(renderEditor, 120); }
+});
+let PAINT_T, PEND = null;
+$('#rows').addEventListener('click', e => { const r = e.target.closest('.row'); if (r && PEND === r.dataset.id && !e.ctrlKey && !e.metaKey && !e.shiftKey) { selectOnly(PEND); syncSel(); renderEditor(); } PEND = null; });
+document.addEventListener('mouseup', () => { if (PAINT) { PAINT = null; renderEditor(); } });
+$('#rows').addEventListener('dblclick', e => { const r = e.target.closest('.row'); if (r) { selectOnly(r.dataset.id); syncSel(); renderEditor(); openEdMobile(); setTimeout(() => $('#eStem') && $('#eStem').focus(), 30); } });
+$('#rows').addEventListener('contextmenu', e => { const r = e.target.closest('.row'); if (!r) return; e.preventDefault(); if (!S.sel.has(r.dataset.id)) { selectOnly(r.dataset.id); syncSel(); renderEditor(); } rowMenu(e.clientX, e.clientY); });
+/* toque largo en celular = menú */
+let LP; $('#rows').addEventListener('touchstart', e => { const r = e.target.closest('.row'); if (!r) return; const t = e.touches[0]; LP = setTimeout(() => { if (!S.sel.has(r.dataset.id)) { selectOnly(r.dataset.id); syncSel(); } rowMenu(t.clientX, t.clientY); LP = 'done'; }, 550); }, { passive: true });
+$('#rows').addEventListener('touchend', e => { if (LP === 'done') { e.preventDefault(); } else { clearTimeout(LP); const r = e.target.closest('.row'); if (r && !S.sel.size) {} } LP = null; });
+$('#rows').addEventListener('touchmove', () => { clearTimeout(LP); LP = null; }, { passive: true });
+/* arrastrar filas: al árbol (clasificar), dentro de la lista (orden manual) o fuera (copia como texto) */
+$('#rows').addEventListener('dragstart', e => {
+  const r = e.target.closest('.row'); if (!r) return; if (!S.sel.has(r.dataset.id)) { selectOnly(r.dataset.id); syncSel(); }
+  const ids = VIS.filter(q => S.sel.has(q.id)).map(q => q.id);
+  e.dataTransfer.setData('text/x-cal-ids', JSON.stringify(ids)); e.dataTransfer.setData('text/plain', IO.toText(ids.map(byId)));
+  e.dataTransfer.effectAllowed = 'copyMove';
+  const g = document.createElement('div'); g.style.cssText = 'position:absolute;top:-99px;background:#1f5fa8;color:#fff;padding:4px 10px;border-radius:8px;font:13px system-ui'; g.textContent = `${ids.length} pregunta${ids.length > 1 ? 's' : ''}`; document.body.appendChild(g); e.dataTransfer.setDragImage(g, 10, 10); setTimeout(() => g.remove(), 0);
+});
+$('#rows').addEventListener('dragover', e => { if ($('#sort').value !== 'manual' || !e.dataTransfer.types.includes('text/x-cal-ids')) return; const r = e.target.closest('.row'); if (!r) return; e.preventDefault(); $$('.row.dropb').forEach(x => x.classList.remove('dropb')); r.classList.add('dropb'); });
+$('#rows').addEventListener('drop', async e => {
+  $$('.row.dropb').forEach(x => x.classList.remove('dropb'));
+  if (e.dataTransfer.types.includes('text/x-cal-ids') && $('#sort').value === 'manual') {
+    e.preventDefault(); const r = e.target.closest('.row'); if (!r) return;
+    const ids = JSON.parse(e.dataTransfer.getData('text/x-cal-ids')), order = VIS.map(q => q.id).filter(id => !ids.includes(id)), at = order.indexOf(r.dataset.id);
+    order.splice(at < 0 ? order.length : at, 0, ...ids);
+    const qs = order.map(byId); await change(qs, q => q.order = order.indexOf(q.id), 'Reordenar');
+  }
+});
+document.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+document.addEventListener('drop', e => { if (e.dataTransfer.files && e.dataTransfer.files.length) { e.preventDefault(); openImport([...e.dataTransfer.files]); } });
+
+/* ---------------- acciones ---------------- */
+const selQs = () => VIS.filter(q => S.sel.has(q.id)).concat(B.filter(q => S.sel.has(q.id) && !VIS.includes(q))).filter((q, i, a) => a.indexOf(q) === i);
+async function toTrash(qs) { if (!qs.length) return; await change(qs, q => q.trash = Date.now(), `Papelera (${qs.length})`); S.sel.clear(); renderAll(); toast(`${qs.length} a la papelera`, { label: 'Deshacer', fn: () => undo() }); }
+async function restore(qs) { await change(qs, q => delete q.trash, `Restaurar (${qs.length})`); toast(`${qs.length} restaurada(s)`); }
+async function destroy(qs) { if (!confirm(`¿Borrar definitivamente ${qs.length} pregunta(s)? No se puede deshacer desde otro equipo.`)) return; const before = new Map(qs.map(q => [q.id, clone(q)])), after = new Map(qs.map(q => [q.id, null])); await commit(`Borrar ${qs.length}`, before, after); S.sel.clear(); renderAll(); }
+async function duplicate(qs, set) {
+  const before = new Map(), after = new Map(), news = [];
+  qs.forEach(q => { const n = clone(q); n.id = CJ.uid(); delete n.code; delete n.codes; delete n.hist; delete n.trash; n.created = new Date().toISOString(); if (set) applySet(n, set); else n.estado = 'borrador'; B.push(n); CJ.assignCode(M, B, n); before.set(n.id, null); after.set(n.id, n); news.push(n); });
+  MDIRTY = true; await commit(`Duplicar ${qs.length}`, before, after); S.sel = new Set(news.map(n => n.id)); S.focus = news[0].id; renderAll(); toast(`${news.length} copia(s) creada(s)`);
+}
+function cartAdd(qs) { const c = new Set(CJ.cart.get()); qs.forEach(q => c.add(q.id)); CJ.cart.set([...c]); render(); toast(`🛒 ${c.size} pregunta(s) para el próximo examen`); }
+function cartDel(qs) { const ids = new Set(qs.map(q => q.id)); CJ.cart.set(CJ.cart.get().filter(x => !ids.has(x))); render(); }
+async function newQuestion() {
+  const set = S.node.k === 'grp' ? S.node.set : {};
+  const q = CJ.normQ({ question: ' ', alternatives: [], estado: 'borrador' }); q.question = ''; applySet(q, set); B.push(q); CJ.assignCode(M, B, q);
+  MDIRTY = true; await commit('Nueva pregunta', new Map([[q.id, null]]), new Map([[q.id, q]]));
+  if (!nodeMatch(q)) S.node = { k: 'all' };
+  selectOnly(q.id); renderAll(); openEdMobile(); setTimeout(() => $('#eStem') && $('#eStem').focus(), 40);
+}
+function copyText(qs) { const t = IO.toText(qs); navigator.clipboard.writeText(t).then(() => toast(`${qs.length} pregunta(s) copiadas como texto (con RC:)`), () => toast('No se pudo copiar')); }
+
+/* ---------------- menús contextuales ---------------- */
+let MENU = null;
+function closeMenu() { if (MENU) { MENU.remove(); MENU = null; } }
+function showMenu(items, x, y, parent) {
+  if (!parent) closeMenu();
+  const m = document.createElement('div'); m.className = 'menu';
+  items.forEach((it, i) => {
+    if (it === '-') { m.insertAdjacentHTML('beforeend', '<div class="sepm"></div>'); return; }
+    const d = document.createElement('div'); d.className = 'mi' + (it.dis ? ' dis' : ''); d.innerHTML = `${it.label}${it.sub ? '<span class="k">▸</span>' : it.k ? `<span class="k">${it.k}</span>` : ''}`; d.tabIndex = -1;
+    d.onclick = ev => { ev.stopPropagation(); if (it.sub) return openSub(d, it); closeMenu(); it.act && it.act(); };
+    d.onmouseenter = () => { m.querySelectorAll('.mi').forEach(x => x.classList.remove('act')); d.classList.add('act'); if (m._sub) { m._sub.remove(); m._sub = null; } if (it.sub) openSub(d, it); };
+    d._it = it; m.appendChild(d);
+  });
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect(); m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 6)) + 'px'; m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
+  if (!parent) MENU = m; else { parent._sub = m; MENU._chain = (MENU._chain || []).concat(m); }
+  return m;
+}
+function openSub(d, it) {
+  const pm = d.parentElement; if (pm._sub) pm._sub.remove();
+  const r = d.getBoundingClientRect(), items = typeof it.sub === 'function' ? it.sub() : it.sub;
+  const m = showMenu(items, r.right - 2, r.top - 4, pm); m.style.zIndex = 61;
+  const orig = closeMenu; MENU && (MENU._kill = () => m.remove());
+}
+document.addEventListener('mousedown', e => { if (MENU && !e.target.closest('.menu')) { $$('.menu').forEach(x => x.remove()); MENU = null; } });
+const oldClose = closeMenu; closeMenu = () => { $$('.menu').forEach(x => x.remove()); MENU = null; };
+function pickMenu(title, values, current, onPick, opt = {}) {   // selector con búsqueda (tema, área, banco…)
+  const r = (document.activeElement && document.activeElement.getBoundingClientRect && document.activeElement !== document.body) ? null : null;
+  closeMenu(); const m = document.createElement('div'); m.className = 'menu'; m.style.minWidth = '280px';
+  m.innerHTML = `<div class="hint" style="padding:4px 8px">${esc(title)}</div><input type="text" placeholder="Escribe para buscar o crear…"><div class="ls"></div>`;
+  document.body.appendChild(m); MENU = m;
+  const x = opt.x ?? innerWidth / 2 - 140, y = opt.y ?? 120; m.style.left = Math.max(4, Math.min(x, innerWidth - 290)) + 'px'; m.style.top = Math.max(4, Math.min(y, innerHeight - 320)) + 'px';
+  const inp = m.querySelector('input'), ls = m.querySelector('.ls'); let act = 0, cur = [];
+  const draw = () => {
+    const t = CJ.deacc(inp.value).toLowerCase();
+    cur = values.filter(v => !t || CJ.deacc(v.label).toLowerCase().includes(t));
+    const create = inp.value.trim() && opt.create !== false && !values.some(v => v.label.toLowerCase() === inp.value.trim().toLowerCase());
+    if (create) cur.push({ value: inp.value.trim(), label: `＋ Crear «${inp.value.trim()}»`, isNew: true });
+    if (opt.clear) cur.push({ value: '', label: '✕ Quitar' });
+    act = Math.min(act, cur.length - 1);
+    ls.innerHTML = cur.map((v, i) => `<div class="mi ${i === act ? 'act' : ''}" data-i="${i}">${esc(v.label)}${v.value === current ? '<span class="k">✓</span>' : ''}</div>`).join('') || '<div class="hint" style="padding:6px">Sin resultados</div>';
+  };
+  draw(); inp.focus();
+  inp.oninput = () => { act = 0; draw(); };
+  inp.onkeydown = e => { if (e.key === 'ArrowDown') { act = Math.min(cur.length - 1, act + 1); draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { act = Math.max(0, act - 1); draw(); e.preventDefault(); } else if (e.key === 'Enter') { if (cur[act]) { closeMenu(); onPick(cur[act].value); } e.preventDefault(); } else if (e.key === 'Escape') closeMenu(); e.stopPropagation(); };
+  ls.onclick = e => { const d = e.target.closest('[data-i]'); if (d) { closeMenu(); onPick(cur[+d.dataset.i].value); } };
+}
+const vals = k => [...new Set(live().map(q => gVal(q, k)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')).map(v => ({ value: v, label: v }));
+function chooser(kind, qs, at = {}) {
+  qs = qs || selQs(); if (!qs.length) return;
+  const n = qs.length, first = qs[0];
+  if (kind === 'curso') return pickMenu(`Curso para ${n} pregunta(s)`, M.cursos.map(c => ({ value: c.code, label: `${c.code} · ${c.name}` })), first.curso, v => { if (v && !M.cursos.some(c => c.code === v)) { v = CJ.cursoCode(M, v); MDIRTY = true; } change(qs, q => { if (v) q.curso = v; else delete q.curso; }, 'Curso'); }, { ...at, clear: true });
+  if (kind === 'tema') return pickMenu(`Tema para ${n} pregunta(s)`, [...new Set([...M.temas.map(t => t.name), ...live().map(q => q.tema).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'es')).map(v => ({ value: v, label: `${(M.temas.find(t => t.name === v) || {}).code || ''} · ${v}` })), first.tema, v => change(qs, q => { if (v) q.tema = v; else delete q.tema; }, 'Tema'), { ...at, clear: true });
+  if (kind === 'area' || kind === 'banco') return pickMenu(`${kind === 'area' ? 'Área' : 'Banco / colección'} para ${n} pregunta(s)`, vals(kind), first[kind], v => change(qs, q => { if (v) q[kind] = v; else delete q[kind]; }, kind === 'area' ? 'Área' : 'Banco'), { ...at, clear: true });
+  if (kind === 'estado') return pickMenu('Estado', Object.entries(CJ.ESTADOS).map(([v, l]) => ({ value: v, label: l })), first.estado, v => change(qs, q => q.estado = v || 'lista', 'Estado'), { ...at, create: false });
+  if (kind.startsWith('f:')) { const f = M.fields.find(x => x.key === kind.slice(2)); const opts = f.type === 'lista' ? (f.options || []).map(v => ({ value: v, label: v })) : vals(kind);
+    return pickMenu(`${f.label} para ${n} pregunta(s)`, opts, (first.fields || {})[f.key], v => { if (f.type === 'lista' && v && !(f.options || []).includes(v)) { f.options = [...(f.options || []), v]; MDIRTY = true; } change(qs, q => { q.fields = q.fields || {}; if (v) q.fields[f.key] = v; else delete q.fields[f.key]; }, f.label); }, { ...at, clear: true }); }
+}
+function rowMenu(x, y) {
+  const qs = selQs(), n = qs.length, one = n === 1, trash = qs.every(q => q.trash), inCart = qs.every(q => CART.has(q.id)), at = { x, y };
+  if (trash) return showMenu([{ label: `♻️ Restaurar ${n}`, act: () => restore(qs) }, { label: `🗑️ Borrar definitivamente`, act: () => destroy(qs) }], x, y);
+  showMenu([
+    { label: one ? '✏️ Editar' : `✏️ Editar ${n} a la vez`, k: 'Enter', act: () => { renderEditor(); openEdMobile(); } },
+    { label: '🏷️ Clasificar', sub: () => [
+      { label: 'Curso…', k: 'C', act: () => chooser('curso', qs, at) }, { label: 'Tema…', k: 'T', act: () => chooser('tema', qs, at) }, { label: 'Área…', k: 'R', act: () => chooser('area', qs, at) }, { label: 'Banco / colección…', k: 'B', act: () => chooser('banco', qs, at) },
+      { label: 'Dificultad', sub: Object.entries(CJ.DIF).map(([v, l]) => ({ label: l, k: v, act: () => change(qs, q => q.dif = v, 'Dificultad') })).concat([{ label: 'Sin dificultad', act: () => change(qs, q => delete q.dif, 'Dificultad') }]) },
+      { label: 'Estado', sub: Object.entries(CJ.ESTADOS).map(([v, l]) => ({ label: l, act: () => change(qs, q => q.estado = v, 'Estado') })) },
+      ...(M.fields.length ? ['-'] : []), ...M.fields.map(f => ({ label: f.label + '…', act: () => chooser('f:' + f.key, qs, at) })) ] },
+    { label: inCart ? '🛒 Quitar del próximo examen' : '🛒 Agregar al próximo examen', k: inCart ? 'Shift+E' : 'E', act: () => inCart ? cartDel(qs) : cartAdd(qs) },
+    { label: qs.every(q => q.fixed) ? '📌 No fijar' : '📌 Fijar en todas las formas', k: 'F', act: () => { const v = !qs.every(q => q.fixed); change(qs, q => q.fixed = v, v ? 'Fijar' : 'No fijar'); } },
+    '-',
+    { label: '⚗ Convertir notación química y científica…', k: 'Ctrl+Shift+Q', act: () => sciDialog(qs) },
+    { label: one ? '👯 Buscar parecidas' : '👯 Buscar duplicadas en la selección', act: () => similar(qs) },
+    { label: '📈 Uso en exámenes', dis: !qs.some(q => QS[q.id]), act: () => { selectOnly(qs[0].id); syncSel(); renderEditor(); $('#usoBox') && $('#usoBox').scrollIntoView(); } },
+    { label: one ? '♊ Duplicar' : `♊ Duplicar ${n}`, k: 'Ctrl+D', act: () => duplicate(qs) },
+    { label: one ? '📋 Copiar como texto' : `📋 Copiar ${n} como texto`, k: 'Ctrl+C', act: () => copyText(qs) },
+    { label: '⬆ Exportar selección…', act: () => openExport('sel') },
+    '-',
+    { label: `🗑️ Enviar a la papelera`, k: 'Supr', act: () => toTrash(qs) },
+  ], x, y);
+}
+function nodeMenu(nd, x, y) {
+  const qs = B.filter(q => nodeMatch(q, nd));
+  const items = [{ label: `☑ Seleccionar sus ${qs.length} preguntas`, act: () => { S.node = nd; renderAll(); S.sel = new Set(VIS.map(q => q.id)); syncSel(); renderEditor(); } },
+    { label: '🛒 Todas al próximo examen', act: () => cartAdd(qs.filter(q => !q.trash)) }, { label: '⬆ Exportar…', act: () => { S.node = nd; renderAll(); openExport('vis'); } }];
+  if (nd.k === 'grp') {
+    const ks = Object.keys(nd.set), k = ks[ks.length - 1], v = nd.set[k];
+    if (v && !k.startsWith('f:') && ['tema', 'area', 'banco'].includes(k)) items.push('-', { label: `✏️ Renombrar «${v}»…`, act: () => renameValue(k, v) }, { label: `🔀 Fusionar «${v}» en…`, act: () => pickMenu(`Fusionar «${v}» en`, vals(k).filter(x => x.value !== v), null, to => to && change(B.filter(q => q[k] === v), q => q[k] = to, `Fusionar ${v} → ${to}`), { x, y, create: false }) });
+    if (v && k === 'curso') items.push('-', { label: '✏️ Editar nombre o código del curso…', act: () => openCfg('cursos') });
+    items.push({ label: '＋ Nueva pregunta aquí', k: 'N', act: () => { S.node = nd; newQuestion(); } });
+  }
+  if (nd.k === 'smart' && nd.id === 'trash') items.push('-', { label: '🗑️ Vaciar papelera', act: () => destroy(B.filter(q => q.trash)) });
+  showMenu(items, x, y);
+}
+async function renameValue(k, v) {
+  const to = prompt(`Nuevo nombre para «${v}»:`, v); if (!to || to === v) return;
+  if (k === 'tema') { const t = M.temas.find(x => x.name === v); if (t && !M.temas.some(x => x.name === to)) { t.name = to; MDIRTY = true; } }
+  await change(B.filter(q => q[k] === v), q => q[k] = to, `Renombrar ${v} → ${to}`);
+  if (S.node.k === 'grp' && S.node.set[k] === v) S.node.set[k] = to; renderAll();
+}
+function similar(qs) {
+  const L = live(), out = [];
+  qs.forEach(q => { const g = CJ.qGrams(q); L.forEach(o => { if (o.id === q.id) return; const s = CJ.sim(g, CJ.qGrams(o)); if (s >= 0.6) out.push([q, o, s]); }); });
+  if (!out.length) return toast('No encontré preguntas parecidas (≥ 60 %)');
+  dialog('Preguntas parecidas', `<table class="t"><tr><th>Pregunta</th><th>Parecida a</th><th>%</th><th></th></tr>${out.sort((a, b) => b[2] - a[2]).slice(0, 100).map(([a, b, s]) => `<tr><td><b>${esc(a.code)}</b> ${esc(CJ.plain(a.question).slice(0, 90))}</td><td><b>${esc(b.code)}</b> ${esc(CJ.plain(b.question).slice(0, 90))}</td><td>${Math.round(s * 100)}</td><td><button class="sm" data-go="${b.id}">Ver</button></td></tr>`).join('')}</table>`,
+    d => d.querySelectorAll('[data-go]').forEach(x => x.onclick = () => { d.closest('.ovl').remove(); S.node = { k: 'all' }; $('#q').value = ''; S.sel = new Set([x.dataset.go, ...qs.map(q => q.id)]); S.focus = x.dataset.go; renderAll(); }));
+}
+
+/* ---------------- editor ---------------- */
+let ED = null;   // { id, start (copia al empezar), t (temporizador) }
+function openEdMobile() { if (innerWidth <= 900) $('#edP').classList.add('show'); }
+function closeEdit() {
+  if (!ED) return; clearTimeout(ED.t); flushEdit(true); ED = null;
+}
+function flushEdit(final) {
+  if (!ED) return; const q = byId(ED.id); if (!q) return;
+  const changed = JSON.stringify(stripMeta(q)) !== JSON.stringify(stripMeta(ED.start));
+  if (final && changed) {
+    const contentChanged = q.question !== ED.start.question || JSON.stringify(q.alternatives) !== JSON.stringify(ED.start.alternatives) || JSON.stringify(q.corrects) !== JSON.stringify(ED.start.corrects);
+    if (contentChanged) { q.hist = (q.hist || []).concat([{ ts: Date.now(), question: ED.start.question, alternatives: ED.start.alternatives, corrects: ED.start.corrects }]).slice(-20); }
+    if (q.estado === 'borrador' && q.question.trim() && q.alternatives.length >= 2 && (q.corrects || []).length) q.estado = 'lista';
+    UNDO.push({ label: 'Editar ' + (q.code || ''), before: new Map([[q.id, clone(ED.start)]]), after: new Map([[q.id, clone(q)]]) }); REDO.length = 0;
+    ED.start = clone(q);
+  }
+  if (changed) { DB.put('bank', q); GR = null; }
+}
+const stripMeta = q => { const { upd, hist, ...r } = q; return r; };
+function edChanged(immediate) { const q = byId(ED.id); clearTimeout(ED.t); ED.t = setTimeout(() => { flushEdit(false); refreshRow(q); }, immediate ? 0 : 500); }
+function refreshRow(q) { const r = $(`#rows .row[data-id="${q.id}"]`); if (r) { r.outerHTML = rowHTML(q); } }
+function refreshEditorChips() { const q = ED && byId(ED.id); if (q && $('#eCode')) $('#eCode').textContent = q.code || '—'; }
+function renderEditor() {
+  if ($('#ed').contains(document.activeElement)) document.activeElement.blur();
+  const ids = [...S.sel], w = $('#ed');
+  if (ED && (ids.length !== 1 || ids[0] !== ED.id)) closeEdit();
+  if (!ids.length) { w.innerHTML = `<div class="empty">Selecciona una pregunta para editarla, o varias para clasificarlas juntas.<br><br>Clic · Ctrl+clic · Shift+clic · arrastra sobre la lista · Shift + pasar el mouse.<br>Clic derecho para más opciones · <span class="kbd">?</span> atajos.</div>${statsBox()}`; return; }
+  if (ids.length > 1) return renderBulk(ids.map(byId).filter(Boolean));
+  const q = byId(ids[0]); if (!q) { w.innerHTML = ''; return; }
+  if (!ED) ED = { id: q.id, start: clone(q) };
+  const f = q.fields || {}, temas = [...new Set([...M.temas.map(t => t.name), ...live().map(x => x.tema).filter(Boolean)])];
+  w.innerHTML = `
+    <div class="flex"><b id="eCode" style="font-family:ui-monospace,monospace;font-size:14px">${esc(q.code || '—')}</b>
+      <button class="sm" id="eRecode" title="Volver a calcular el código con el curso y el tema">⟳</button><span style="flex:1"></span>
+      <button class="sm ${q.fixed ? 'on' : ''}" id="eFix" title="Fijar en todas las formas (F)">📌</button><button class="sm ${CART.has(q.id) ? 'on' : ''}" id="eCart" title="Al próximo examen (E)">🛒</button>
+      <button class="sm mob" id="eClose">✕</button></div>
+    ${q.trash ? '<div class="chip w" style="margin-top:6px">En la papelera</div>' : ''}
+    <div class="f2" style="margin-top:8px">
+      <label>Curso<select id="eCurso"><option value="">—</option>${M.cursos.map(c => `<option value="${c.code}" ${q.curso === c.code ? 'selected' : ''}>${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label>
+      <label>Tema<input type="text" id="eTema" list="lTemas" value="${esc(q.tema || '')}"></label>
+      <label>Área<input type="text" id="eArea" list="lAreas" value="${esc(q.area || '')}"></label>
+      <label>Banco / colección<input type="text" id="eBanco" list="lBancos" value="${esc(q.banco || '')}"></label>
+      <label>Dificultad<span class="seg">${Object.entries(CJ.DIF).map(([v, l]) => `<button type="button" class="sm ${q.dif === v ? 'on' : ''}" data-dif="${v}">${l}</button>`).join('')}</span></label>
+      <label>Estado<select id="eEstado">${Object.entries(CJ.ESTADOS).map(([v, l]) => `<option value="${v}" ${q.estado === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      ${M.fields.map(fd => `<label>${esc(fd.label)}${fd.type === 'lista' ? `<select data-fk="${fd.key}"><option value=""></option>${(fd.options || []).map(o => `<option ${f[fd.key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : fd.type === 'sino' ? `<select data-fk="${fd.key}"><option value=""></option><option ${f[fd.key] === 'sí' ? 'selected' : ''}>sí</option><option ${f[fd.key] === 'no' ? 'selected' : ''}>no</option></select>` : `<input type="${fd.type === 'numero' ? 'number' : 'text'}" data-fk="${fd.key}" value="${esc(f[fd.key] || '')}" list="lf_${fd.key}">`}</label>`).join('')}
+    </div>
+    <datalist id="lTemas">${temas.map(t => `<option value="${esc(t)}">`).join('')}</datalist><datalist id="lAreas">${vals('area').map(v => `<option value="${esc(v.value)}">`).join('')}</datalist><datalist id="lBancos">${vals('banco').map(v => `<option value="${esc(v.value)}">`).join('')}</datalist>
+    ${M.fields.filter(fd => fd.type === 'texto').map(fd => `<datalist id="lf_${fd.key}">${vals('f:' + fd.key).map(v => `<option value="${esc(v.value)}">`).join('')}</datalist>`).join('')}
+    <h3>Enunciado</h3>
+    ${toolbar()}
+    <textarea id="eStem" rows="3" placeholder="Escribe la pregunta. Ecuaciones entre $…$ (p. ej. $\\ce{SO4^2-}$ o $v=\\frac{V_{max}[S]}{K_m+[S]}$)">${esc(q.question)}</textarea>
+    <div class="pv" id="pvStem">${CJ.rich(q.question) || '<span class="hint">vista previa</span>'}</div>
+    <h3>Alternativas <span class="hint" style="text-transform:none;letter-spacing:0">· toca ○ para marcar la(s) correcta(s) · Alt+1…5 · arrastra ≡ para ordenar</span></h3>
+    <div id="alts">${q.alternatives.map((a, i) => altRow(q, a, i)).join('')}</div>
+    <div class="flex" style="margin-top:4px"><button class="sm" id="eAddAlt">＋ Alternativa</button><button class="sm" id="eSci" title="Ctrl+Shift+Q">⚗ Química y unidades</button><span class="hint" id="eWarn"></span></div>
+    <div class="pv" id="pvAlts">${q.alternatives.map(a => `<div style="${(q.corrects || []).includes(a.letter) ? 'color:var(--ok);font-weight:600' : ''}">${a.letter}) ${CJ.rich(a.text)}</div>`).join('')}</div>
+    <h3>Notas privadas</h3><textarea id="eNotas" rows="2" placeholder="Solo para ti (no sale en el examen)">${esc(q.notas || '')}</textarea>
+    <div id="usoBox">${usoBox(q)}</div>
+    ${(q.hist || []).length ? `<h3>Historial</h3><div class="hist">${q.hist.slice().reverse().map((h, i) => `<div>${new Date(h.ts).toLocaleString('es-CO')} · ${esc(CJ.plain(h.question).slice(0, 60))} · RC ${(h.corrects || []).join(',')} <button class="sm" data-hrest="${q.hist.length - 1 - i}">restaurar</button></div>`).join('')}</div>` : ''}
+    <div class="hint" style="margin-top:14px">Creada ${q.created ? new Date(q.created).toLocaleDateString('es-CO') : '—'}${q.codes && q.codes.length ? ` · códigos anteriores: ${q.codes.map(esc).join(', ')}` : ''}</div>`;
+  bindEditor(q); warnEd(q);
+}
+function altRow(q, a, i) { const on = (q.corrects || []).includes(a.letter); return `<div class="alt" data-i="${i}"><button class="ck ${on ? 'on' : ''}" data-ck="${i}" title="Correcta (Alt+${i + 1})">${on ? '✓' : ''}</button><span class="hd" draggable="true" data-drag="${i}" title="Arrastrar">≡</span><span class="lt">${a.letter})</span><textarea rows="1" data-alt="${i}">${esc(a.text)}</textarea><button class="sm w" data-rm="${i}" title="Quitar">✕</button></div>`; }
+function toolbar() {
+  const sym = ['→', '⇌', '↔', '←', '⇒', 'Δ', '°', '±', '×', '·', '≤', '≥', '≠', '≈', 'α', 'β', 'γ', 'δ', 'λ', 'µ', 'π', 'σ', '∞', '√', 'Å', '‰', '⁺', '⁻', '²', '³', '₂', '₃', '₄'];
+  return `<div class="tb"><button type="button" data-tb="b" title="Negrita (Ctrl+B)"><b>B</b></button><button type="button" data-tb="i" title="Cursiva (Ctrl+I)"><i>I</i></button><button type="button" data-tb="sub" title="Subíndice (Ctrl+=)">x₂</button><button type="button" data-tb="sup" title="Superíndice (Ctrl+Shift+=)">x²</button><button type="button" data-tb="math" title="Ecuación LaTeX (Ctrl+M)">∑ $…$</button><button type="button" data-tb="ce" title="Química con mhchem">⚗ \\ce</button>${sym.map(s => `<button type="button" data-sym="${s}">${s}</button>`).join('')}</div>`;
+}
+let LASTTA = null;
+function bindEditor(q) {
+  const w = $('#ed'), set = (fn, immediate) => { fn(q); edChanged(immediate); };
+  w.querySelectorAll('textarea').forEach(t => { t.addEventListener('focus', () => LASTTA = t); autoGrow(t); t.addEventListener('input', () => autoGrow(t)); });
+  $('#eStem').addEventListener('input', e => { set(q => q.question = e.target.value); $('#pvStem').innerHTML = CJ.rich(q.question); warnEd(q); });
+  $('#eNotas').addEventListener('input', e => set(q => { if (e.target.value) q.notas = e.target.value; else delete q.notas; }));
+  const cls = async (k, v) => { const c = q.curso, t = q.tema; if (v) q[k] = v; else delete q[k]; if (q.curso !== c || q.tema !== t) { CJ.assignCode(M, B, q); await CJ.saveBankMeta(M); $('#eCode').textContent = q.code; } edChanged(true); setTimeout(() => { renderTree(); }, 600); };
+  $('#eCurso').onchange = e => cls('curso', e.target.value);
+  $('#eTema').onchange = e => cls('tema', e.target.value.trim());
+  $('#eArea').onchange = e => cls('area', e.target.value.trim());
+  $('#eBanco').onchange = e => cls('banco', e.target.value.trim());
+  $('#eEstado').onchange = e => cls('estado', e.target.value);
+  w.querySelectorAll('[data-dif]').forEach(b => b.onclick = () => { const v = q.dif === b.dataset.dif ? '' : b.dataset.dif; cls('dif', v); w.querySelectorAll('[data-dif]').forEach(x => x.classList.toggle('on', x.dataset.dif === v)); });
+  w.querySelectorAll('[data-fk]').forEach(el => el.onchange = () => set(q => { q.fields = q.fields || {}; if (el.value) q.fields[el.dataset.fk] = el.value.trim(); else delete q.fields[el.dataset.fk]; }, true));
+  $('#eRecode').onclick = async () => { CJ.assignCode(M, B, q, true); await CJ.saveBankMeta(M); $('#eCode').textContent = q.code; edChanged(true); };
+  $('#eFix').onclick = () => { set(q => q.fixed = !q.fixed, true); $('#eFix').classList.toggle('on', q.fixed); };
+  $('#eCart').onclick = () => { CART.has(q.id) ? cartDel([q]) : cartAdd([q]); $('#eCart').classList.toggle('on', CART.has(q.id)); };
+  if ($('#eClose')) $('#eClose').onclick = () => { closeEdit(); $('#edP').classList.remove('show'); renderList(); };
+  $('#eAddAlt').onclick = () => { set(q => q.alternatives.push({ letter: CJ.LET[q.alternatives.length], text: '' }), true); redrawAlts(q); const ts = $$('#alts textarea'); ts[ts.length - 1].focus(); };
+  $('#eSci').onclick = () => sciDialog([q]);
+  bindAlts(q);
+  w.querySelectorAll('[data-hrest]').forEach(b => b.onclick = () => { const h = q.hist[+b.dataset.hrest]; if (!confirm('¿Volver a esta versión? (la actual queda en el historial)')) return; q.hist.push({ ts: Date.now(), question: q.question, alternatives: q.alternatives, corrects: q.corrects }); q.question = h.question; q.alternatives = clone(h.alternatives); q.corrects = clone(h.corrects); q.correctAnswer = q.corrects[0] || null; edChanged(true); renderEditor(); });
+  w.querySelectorAll('[data-tb],[data-sym]').forEach(b => b.onmousedown = e => { e.preventDefault(); const ta = LASTTA && w.contains(LASTTA) ? LASTTA : $('#eStem'); if (b.dataset.sym) insertAt(ta, b.dataset.sym); else fmt(ta, b.dataset.tb); });
+}
+function bindAlts(q) {
+  const w = $('#alts');
+  w.querySelectorAll('textarea').forEach(t => { t.addEventListener('focus', () => LASTTA = t); autoGrow(t); t.addEventListener('input', () => { autoGrow(t); q.alternatives[+t.dataset.alt].text = t.value; edChanged(); drawAltPv(q); warnEd(q); }); });
+  w.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => toggleCorrect(q, +b.dataset.ck));
+  w.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const i = +b.dataset.rm, L = q.alternatives[i].letter; const keepT = q.alternatives.filter(a => (q.corrects || []).includes(a.letter)).map(a => a.text); q.alternatives.splice(i, 1); relabel(q, keepT, L); edChanged(true); redrawAlts(q); });
+  let from = null;
+  w.querySelectorAll('[data-drag]').forEach(h => { h.ondragstart = e => { from = +h.dataset.drag; e.dataTransfer.setData('text/plain', ''); h.closest('.alt').classList.add('dragging'); }; h.ondragend = () => $$('.alt').forEach(x => x.classList.remove('dragging', 'dropb')); });
+  w.querySelectorAll('.alt').forEach(row => { row.ondragover = e => { if (from == null) return; e.preventDefault(); $$('.alt').forEach(x => x.classList.remove('dropb')); row.classList.add('dropb'); }; row.ondrop = e => { if (from == null) return; e.preventDefault(); e.stopPropagation(); const to = +row.dataset.i; const keepT = q.alternatives.filter(a => (q.corrects || []).includes(a.letter)).map(a => a.text); const [it] = q.alternatives.splice(from, 1); q.alternatives.splice(to, 0, it); relabel(q, keepT); from = null; edChanged(true); redrawAlts(q); }; });
+}
+function relabel(q, correctTexts) { q.alternatives.forEach((a, i) => a.letter = CJ.LET[i]); q.corrects = q.alternatives.filter(a => correctTexts.includes(a.text)).map(a => a.letter); q.correctAnswer = q.corrects[0] || null; }
+function toggleCorrect(q, i) { const L = CJ.LET[i]; if (!q.alternatives[i]) return; let c = (q.corrects || []).slice(); c = c.includes(L) ? c.filter(x => x !== L) : [...c, L].sort(); q.corrects = c; q.correctAnswer = c[0] || null; edChanged(true); redrawAlts(q); }
+function redrawAlts(q) { $('#alts').innerHTML = q.alternatives.map((a, i) => altRow(q, a, i)).join(''); bindAlts(q); drawAltPv(q); warnEd(q); }
+function drawAltPv(q) { $('#pvAlts').innerHTML = q.alternatives.map(a => `<div style="${(q.corrects || []).includes(a.letter) ? 'color:var(--ok);font-weight:600' : ''}">${a.letter}) ${CJ.rich(a.text)}</div>`).join(''); }
+function warnEd(q) { const w = []; if (!q.question.trim()) w.push('falta el enunciado'); if (q.alternatives.length < 2) w.push('pocas alternativas'); if (q.alternatives.length > 5) w.push('más de 5 alternativas (la hoja tiene 5)'); if (!(q.corrects || []).length) w.push('marca la correcta'); $('#eWarn') && ($('#eWarn').innerHTML = w.length ? '⚠ ' + w.join(' · ') : ''); }
+function autoGrow(t) { t.style.height = 'auto'; t.style.height = Math.min(320, t.scrollHeight + 2) + 'px'; }
+function insertAt(ta, s) { const a = ta.selectionStart, b = ta.selectionEnd; ta.setRangeText(s, a, b, 'end'); ta.dispatchEvent(new Event('input')); ta.focus(); }
+function fmt(ta, k) {
+  const a = ta.selectionStart, b = ta.selectionEnd, sel = ta.value.slice(a, b);
+  let r;
+  if (k === 'b') r = `**${sel || 'texto'}**`; else if (k === 'i') r = `*${sel || 'texto'}*`;
+  else if (k === 'sub') r = sel && CJ.toSub(sel) ? CJ.toSub(sel) : `_{${sel}}`; else if (k === 'sup') r = sel && CJ.toSup(sel) ? CJ.toSup(sel) : `^{${sel}}`;
+  else if (k === 'math') r = `$${sel}$`; else if (k === 'ce') r = `$\\ce{${sel}}$`;
+  ta.setRangeText(r, a, b, 'end');
+  if (!sel && /\{\}|\$\$|texto/.test(r)) { const p = a + (k === 'ce' ? 5 : k === 'math' ? 1 : k === 'b' ? 2 : k === 'i' ? 1 : 2); ta.setSelectionRange(p, p + (/texto/.test(r) ? 5 : 0)); }
+  ta.dispatchEvent(new Event('input')); ta.focus();
+}
+function usoBox(q) {
+  const a = QS[q.id]; if (!a || !a.length) return '';
+  return `<h3>Uso y desempeño</h3><div class="uso">${a.map(x => `<div>${esc(x.title)} ${esc(x.date || '')} · ${x.n} hojas · acierto <b style="color:${x.p < 0.4 ? 'var(--bad)' : x.p < 0.7 ? 'var(--warn)' : 'var(--ok)'}">${Math.round(x.p * 100)} %</b>${x.r != null ? ` · discriminación ${x.r.toFixed(2)}` : ''}${x.top ? ` · más elegida: ${esc(x.top)}` : ''}</div>`).join('')}</div>`;
+}
+function statsBox() {
+  const L = live(), n = L.length; if (!n) return '';
+  const by = k => { const o = {}; L.forEach(q => { const v = gVal(q, k) || '—'; o[v] = (o[v] || 0) + 1; }); return o; };
+  const d = by('dif');
+  return `<h3>Resumen del banco</h3><div class="hint">${n} preguntas · ${Object.keys(by('curso')).length} cursos · ${Object.keys(by('tema')).length} temas · ${L.filter(q => q.fixed).length} fijas · ${L.filter(q => !(q.corrects || []).length).length} sin respuesta<br>Dificultad: ${Object.entries(CJ.DIF).map(([v, l]) => `${l} ${d[v] || 0}`).join(' · ')} · sin asignar ${d['—'] || 0}</div>`;
+}
+function renderBulk(qs) {
+  const n = qs.length, w = $('#ed'), same = k => { const v = qs.map(q => gVal(q, k)); return v.every(x => x === v[0]) ? v[0] : null; };
+  w.innerHTML = `<h3 style="margin-top:0">${n} preguntas seleccionadas</h3>
+    <div class="hint">Lo que cambies aquí se aplica a todas. Lo que dejes vacío no cambia; escribe “-” para borrar un campo.</div>
+    <div class="f2" style="margin-top:8px">
+      <label>Curso<select id="kCurso"><option value="">(sin cambio)</option>${M.cursos.map(c => `<option value="${c.code}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}<option value="-">— quitar —</option></select></label>
+      <label>Tema<input type="text" id="kTema" list="lTemas2" placeholder="${esc(same('tema') ?? '(varios)')}"></label>
+      <label>Área<input type="text" id="kArea" list="lAreas2" placeholder="${esc(same('area') ?? '(varias)')}"></label>
+      <label>Banco / colección<input type="text" id="kBanco" list="lBancos2" placeholder="${esc(same('banco') ?? '(varios)')}"></label>
+      <label>Dificultad<select id="kDif"><option value="">(sin cambio)</option>${Object.entries(CJ.DIF).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}<option value="-">— quitar —</option></select></label>
+      <label>Estado<select id="kEstado"><option value="">(sin cambio)</option>${Object.entries(CJ.ESTADOS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+      ${M.fields.map(fd => `<label>${esc(fd.label)}${fd.type === 'lista' ? `<select data-kf="${fd.key}"><option value="">(sin cambio)</option>${(fd.options || []).map(o => `<option>${esc(o)}</option>`).join('')}<option value="-">— quitar —</option></select>` : `<input type="text" data-kf="${fd.key}" placeholder="(sin cambio)">`}</label>`).join('')}
+    </div>
+    <datalist id="lTemas2">${[...new Set([...M.temas.map(t => t.name), ...vals('tema').map(v => v.value)])].map(t => `<option value="${esc(t)}">`).join('')}</datalist><datalist id="lAreas2">${vals('area').map(v => `<option value="${esc(v.value)}">`).join('')}</datalist><datalist id="lBancos2">${vals('banco').map(v => `<option value="${esc(v.value)}">`).join('')}</datalist>
+    <div class="flex" style="margin-top:10px"><button class="p" id="kGo">Aplicar a ${n}</button></div>
+    <h3>Acciones</h3>
+    <div class="flex"><button id="kCart">🛒 Al próximo examen</button><button id="kFix">📌 Fijar / no fijar</button><button id="kSci">⚗ Química y unidades</button><button id="kDup">♊ Duplicar</button><button id="kCopy">📋 Copiar como texto</button><button id="kExp">⬆ Exportar</button><button class="w" id="kDel">🗑️ Papelera</button></div>
+    <h3>Vista rápida</h3><div>${qs.slice(0, 30).map(q => `<div class="pv" style="margin-bottom:6px"><span class="hint">${esc(q.code)}</span> ${CJ.rich(q.question)}<div class="hint">${q.alternatives.map(a => `${(q.corrects || []).includes(a.letter) ? '✓' : ''}${a.letter}) ${esc(CJ.plain(a.text).slice(0, 40))}`).join(' · ')}</div></div>`).join('')}${n > 30 ? `<div class="hint">… y ${n - 30} más</div>` : ''}</div>`;
+  $('#kGo').onclick = () => {
+    const v = id => $(id).value.trim(), set = { curso: v('#kCurso'), tema: v('#kTema'), area: v('#kArea'), banco: v('#kBanco'), dif: v('#kDif'), estado: v('#kEstado') }, fs = {};
+    w.querySelectorAll('[data-kf]').forEach(el => { if (el.value.trim()) fs[el.dataset.kf] = el.value.trim(); });
+    if (!Object.values(set).some(Boolean) && !Object.keys(fs).length) return toast('No cambiaste nada');
+    change(qs, q => { Object.entries(set).forEach(([k, x]) => { if (!x) return; if (x === '-') delete q[k]; else q[k] = x; }); Object.entries(fs).forEach(([k, x]) => { q.fields = q.fields || {}; if (x === '-') delete q.fields[k]; else q.fields[k] = x; }); }, `Clasificar ${n}`);
+    toast(`${n} preguntas actualizadas`, { label: 'Deshacer', fn: () => undo() });
+  };
+  $('#kCart').onclick = () => cartAdd(qs); $('#kFix').onclick = () => { const v = !qs.every(q => q.fixed); change(qs, q => q.fixed = v, v ? 'Fijar' : 'No fijar'); };
+  $('#kSci').onclick = () => sciDialog(qs); $('#kDup').onclick = () => duplicate(qs); $('#kCopy').onclick = () => copyText(qs); $('#kExp').onclick = () => openExport('sel'); $('#kDel').onclick = () => toTrash(qs);
+}
+
+/* ---------------- diálogos ---------------- */
+function dialog(title, html, after, foot) {
+  const o = document.createElement('div'); o.className = 'ovl'; o.innerHTML = `<div class="dlg"><header><h2>${title}</h2><button data-x>✕</button></header><div class="bd">${html}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`;
+  document.body.appendChild(o); o.querySelector('[data-x]').onclick = () => o.remove(); o.addEventListener('mousedown', e => { if (e.target === o) o.remove(); });
+  o.addEventListener('keydown', e => { if (e.key === 'Escape') { o.remove(); e.stopPropagation(); } });
+  if (after) after(o.querySelector('.dlg')); return o;
+}
+/* química y unidades: cambios propuestos para aceptar uno por uno */
+function sciDialog(qs) {
+  if (ED) flushEdit(false);
+  const items = []; qs.forEach(q => { [['question', -1, q.question], ...q.alternatives.map((a, i) => ['alt', i, a.text])].forEach(([k, i, txt]) => { const ch = CJ.sciChanges(txt); if (ch.length) items.push({ q, k, i, txt, ch }); }); });
+  if (!items.length) return toast('No encontré nada para convertir');
+  const ctx = (t, c) => esc(t.slice(Math.max(0, c.at - 18), c.at)) + `<del>${esc(c.from)}</del> <ins>${esc(c.to)}</ins>` + esc(t.slice(c.at + c.from.length, c.at + c.from.length + 18));
+  let n = 0;
+  const html = `<div class="hint">Desmarca lo que no quieras cambiar (por ejemplo “vitamina B12”). Lo que esté entre $…$ no se toca.</div>` + items.map((it, a) => `<div style="margin-top:8px"><b>${esc(it.q.code)}</b> <span class="hint">${it.k === 'question' ? 'enunciado' : 'alternativa ' + CJ.LET[it.i]}</span>${it.ch.map((c, b) => `<label class="chg"><input type="checkbox" data-c="${a}:${b}" checked> <span class="hint" style="width:120px">${c.rule}</span> …${ctx(it.txt, c)}…</label>`).join('')}</div>`).join('');
+  items.forEach(it => n += it.ch.length);
+  dialog(`⚗ Química y unidades · ${n} cambio(s)`, html, null, `<button data-all>Marcar todos</button><button data-none>Ninguno</button><button class="p" data-ok>Aplicar</button>`);
+  const o = $$('.ovl').pop();
+  o.querySelector('[data-all]').onclick = () => o.querySelectorAll('[data-c]').forEach(x => x.checked = true);
+  o.querySelector('[data-none]').onclick = () => o.querySelectorAll('[data-c]').forEach(x => x.checked = false);
+  o.querySelector('[data-ok]').onclick = async () => {
+    const acc = {}; o.querySelectorAll('[data-c]:checked').forEach(x => { const [a, b] = x.dataset.c.split(':').map(Number); (acc[a] = acc[a] || new Set()).add(b); });
+    const touched = [...new Set(items.map(it => it.q))];
+    await change(touched, q => items.forEach((it, a) => { if (it.q !== q || !acc[a]) return; const nt = CJ.applyChanges(it.txt, it.ch, acc[a]); if (it.k === 'question') q.question = nt; else q.alternatives[it.i].text = nt; }), 'Química y unidades');
+    o.remove(); if (ED) { ED.start = clone(byId(ED.id)); } renderEditor(); toast('Notación convertida', { label: 'Deshacer', fn: () => undo() });
+  };
+}
+
+/* ---------------- importar ---------------- */
+function openImport(files) {
+  const o = dialog('⬇ Importar preguntas', `
+    <div class="flex"><input type="file" id="iFiles" multiple accept=".txt,.docx,.xlsx,.csv,.tsv,.xml,.gift,.json,.text"><span class="hint">Word (.docx), Excel (.xlsx), CSV, texto, Aiken, GIFT, Moodle XML o respaldo JSON. También puedes soltar archivos o pegar texto.</span></div>
+    <textarea id="iText" rows="10" style="margin-top:8px;font-family:ui-monospace,monospace;font-size:12px" placeholder="Pega aquí tus preguntas en casi cualquier formato. Ejemplos:
+
+1) ¿Qué representa la Km?
+A) La velocidad máxima
+B) La [S] a la que v = Vmax/2
+C) La constante catalítica
+RC: B
+
+¿Cuál es aromático?            ← también sin número
+a. Glicina
+b. Fenilalanina *               ← * , ##, ✓, (x) o RC: marcan la correcta
+c. Alanina
+
+#tema: pH                       ← clasifica lo que sigue"></textarea>
+    <h3 style="margin:12px 0 4px;font-size:12px;color:var(--mut)">CLASIFICAR LO IMPORTADO (si el archivo no lo trae)</h3>
+    <div class="f2" style="grid-template-columns:repeat(4,1fr)">
+      <label>Curso<select id="iCurso"><option value="">—</option>${M.cursos.map(c => `<option value="${c.code}" ${S.node.k === 'grp' && S.node.set.curso === c.code ? 'selected' : ''}>${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></label>
+      <label>Tema<input type="text" id="iTema" list="lTemas" value="${esc(S.node.k === 'grp' ? S.node.set.tema || '' : '')}"></label>
+      <label>Área<input type="text" id="iArea"></label><label>Banco / colección<input type="text" id="iBanco"></label>
+      <label>Dificultad<select id="iDif"><option value="">—</option>${Object.entries(CJ.DIF).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+      <label>Estado<select id="iEstado">${Object.entries(CJ.ESTADOS).map(([v, l]) => `<option value="${v}" ${v === 'lista' ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    </div>
+    <div class="flex" style="margin-top:8px"><label class="flex"><input type="checkbox" id="iEmph" checked> En Word, la alternativa en negrita, resaltada o subrayada es la correcta (si no hay otra marca)</label>
+    <label class="flex"><input type="checkbox" id="iSci" checked> Convertir notación química y científica (H2O → H₂O, SO4 2- → SO₄²⁻, A<=>B → A⇌B, 1x10E-4 → 1×10⁻⁴)</label></div>`,
+    null, `<span class="hint" id="iMsg" style="flex:1"></span><button class="p" id="iGo">Analizar →</button>`);
+  const d = o.querySelector('.dlg');
+  if (files) setTimeout(() => go(files), 50);
+  d.querySelector('#iGo').onclick = () => go([...(d.querySelector('#iFiles').files || [])]);
+  async function go(fs) {
+    const opt = { fields: M.fields, emph: d.querySelector('#iEmph').checked };
+    let all = [], msg = [];
+    try {
+      for (const f of fs) { const r = await IO.importFile(f, opt); r.forEach(q => q._src = f.name); all.push(...r); msg.push(`${f.name}: ${r.length}`); }
+      const t = d.querySelector('#iText').value.trim(); if (t) { const r = IO.importText(t, opt); all.push(...r); msg.push(`texto pegado: ${r.length}`); }
+    } catch (e) { d.querySelector('#iMsg').textContent = '⚠ ' + e.message; return; }
+    if (!all.length) { d.querySelector('#iMsg').textContent = 'No encontré preguntas. Revisa el formato o pega el texto.'; return; }
+    const defs = { curso: d.querySelector('#iCurso').value, tema: d.querySelector('#iTema').value.trim(), area: d.querySelector('#iArea').value.trim(), banco: d.querySelector('#iBanco').value.trim(), dif: d.querySelector('#iDif').value, estado: d.querySelector('#iEstado').value };
+    o.remove(); reviewImport(all, defs, d.querySelector('#iSci').checked);
+  }
+}
+function reviewImport(raw, defs, sci) {
+  const G = live().map(q => [q, CJ.qGrams(q)]);
+  const items = raw.map(r => {
+    const q = { ...r }; const warn = q._warn || []; delete q._warn; const src = q._src; delete q._src;
+    if (sci) { q.question = CJ.sciConvert(q.question); q.alternatives = (q.alternatives || []).map(a => ({ ...a, text: CJ.sciConvert(a.text) })); }
+    ['curso', 'tema', 'area', 'banco', 'dif'].forEach(k => { if (!q[k] && defs[k]) q[k] = defs[k]; });
+    if (q.banco && !q.curso && M.cursos.some(c => c.code === q.banco || c.name === q.banco)) { q.curso = q.banco; delete q.banco; }
+    if (!q.estado || defs.estado !== 'lista') q.estado = defs.estado;
+    const g = CJ.qGrams({ question: q.question || '', alternatives: q.alternatives || [] }); let best = null, bs = 0;
+    G.forEach(([b, bg]) => { const s = CJ.sim(g, bg); if (s > bs) { bs = s; best = b; } });
+    const same = q.id && byId(q.id);
+    return { q, warn, src, dup: bs >= 0.75 ? { b: best, s: bs } : null, same, act: same ? 'replace' : bs >= 0.92 || !(q.alternatives || []).length ? 'skip' : 'add' };
+  });
+  const draw = () => items.map((it, i) => `<div class="irow"><input type="checkbox" data-inc="${i}" ${it.act !== 'skip' ? 'checked' : ''}>
+    <div><div><b>${i + 1}.</b> ${CJ.rich(it.q.question)}</div>${(it.q.alternatives || []).map(a => `<div class="${(it.q.corrects || []).includes(a.letter) ? 'ok' : ''}">${a.letter}) ${CJ.rich(a.text)}</div>`).join('')}
+      <div>${it.warn.map(w => `<span class="chip w">${esc(w)}</span>`).join('')}${it.q.curso ? `<span class="chip">${esc(it.q.curso)}</span>` : ''}${it.q.tema ? `<span class="chip">${esc(it.q.tema)}</span>` : ''}${it.q.dif ? `<span class="chip d${it.q.dif}">${CJ.DIF[it.q.dif]}</span>` : ''}${it.q.fixed ? '<span class="chip">📌</span>' : ''}${it.src ? `<span class="hint"> · ${esc(it.src)}</span>` : ''}</div></div>
+    <div>${it.same ? `<div class="hint">Ya existe (${esc(it.same.code)}).</div><select data-act="${i}"><option value="replace" ${it.act === 'replace' ? 'selected' : ''}>Reemplazar</option><option value="add" ${it.act === 'add' ? 'selected' : ''}>Agregar como nueva</option><option value="skip">Omitir</option></select>`
+      : it.dup ? `<div class="hint">Parecida (${Math.round(it.dup.s * 100)} %) a <b>${esc(it.dup.b.code)}</b>: ${esc(CJ.plain(it.dup.b.question).slice(0, 70))}</div><select data-act="${i}"><option value="add" ${it.act === 'add' ? 'selected' : ''}>Agregar igual</option><option value="skip" ${it.act === 'skip' ? 'selected' : ''}>Omitir</option><option value="replace">Reemplazar la existente</option></select>` : '<span class="hint">Nueva</span>'}
+      <button class="sm" data-fix="${i}" style="margin-top:4px">✏️ Corregir</button></div></div>`).join('');
+  const n = () => items.filter(it => it.act !== 'skip').length;
+  const o = dialog(`Revisar ${items.length} pregunta(s) antes de agregar`, `<div class="flex" style="margin-bottom:6px"><label class="flex"><input type="checkbox" id="rOnlyW"> Ver solo las que tienen avisos (${items.filter(it => it.warn.length || it.dup).length})</label></div><div id="rList">${draw()}</div>`,
+    null, `<span class="hint" style="flex:1">Las que no tengan curso o tema quedan en “Sin clasificar”; podrás arrastrarlas luego.</span><button id="rBack">← Volver</button><button class="p" id="rGo">Agregar ${n()} pregunta(s)</button>`);
+  const d = o.querySelector('.dlg'), L = d.querySelector('#rList');
+  const rebind = () => {
+    L.querySelectorAll('[data-inc]').forEach(c => c.onchange = () => { items[+c.dataset.inc].act = c.checked ? (items[+c.dataset.inc].same ? 'replace' : 'add') : 'skip'; d.querySelector('#rGo').textContent = `Agregar ${n()} pregunta(s)`; });
+    L.querySelectorAll('[data-act]').forEach(s => s.onchange = () => { items[+s.dataset.act].act = s.value; L.querySelector(`[data-inc="${s.dataset.act}"]`).checked = s.value !== 'skip'; d.querySelector('#rGo').textContent = `Agregar ${n()} pregunta(s)`; });
+    L.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => {
+      const it = items[+b.dataset.fix], t = prompt('Corrige la pregunta (RC: indica la correcta). Usa ⏎ para separar líneas.', IO.toText([{ ...it.q, corrects: it.q.corrects || [] }]).trim().replace(/\n/g, ' ⏎ '));
+      if (t == null) return; const r = IO.parseText(t.replace(/\s*⏎\s*/g, '\n'), { fields: M.fields }); if (!r.length) return alert('No se pudo interpretar.');
+      const nq = r[0]; ['curso', 'tema', 'area', 'banco', 'dif', 'estado', 'fields', 'id'].forEach(k => { if (it.q[k] && !nq[k]) nq[k] = it.q[k]; }); it.warn = nq._warn || []; delete nq._warn; it.q = nq; L.innerHTML = draw(); rebind();
+    });
+    d.querySelector('#rOnlyW').onchange = e => L.querySelectorAll('.irow').forEach((r, i) => r.style.display = e.target.checked && !(items[i].warn.length || items[i].dup) ? 'none' : '');
+  };
+  rebind();
+  d.querySelector('#rBack').onclick = () => { o.remove(); openImport(); };
+  d.querySelector('#rGo').onclick = async () => {
+    const before = new Map(), after = new Map();
+    for (const it of items) {
+      if (it.act === 'skip') continue;
+      const target = it.act === 'replace' ? (it.same || (it.dup && it.dup.b)) : null;
+      const base = { ...it.q }; if (!target || it.act === 'add') delete base.id;
+      const nq = CJ.normQ(base, M); if (!nq) continue;
+      if (target) { before.set(target.id, clone(target)); nq.id = target.id; nq.code = target.code; nq.codes = target.codes; nq.created = target.created; nq.hist = (target.hist || []).concat([{ ts: Date.now(), question: target.question, alternatives: target.alternatives, corrects: target.corrects }]).slice(-20); const i = B.findIndex(x => x.id === target.id); B[i] = nq; if (nq.curso !== target.curso || nq.tema !== target.tema) CJ.assignCode(M, B, nq); }
+      else { before.set(nq.id, null); B.push(nq); if (!nq.code || B.some(x => x !== nq && x.code === nq.code)) { nq.code = null; } CJ.assignCode(M, B, nq); }
+      after.set(nq.id, nq);
+    }
+    MDIRTY = true; await commit(`Importar ${after.size}`, before, after);
+    o.remove(); S.node = { k: 'all' }; $('#sort').value = 'recent'; S.sel = new Set([...after.keys()]); renderAll();
+    toast(`${after.size} pregunta(s) agregadas al banco`, { label: 'Deshacer', fn: () => undo() }, 6000);
+  };
+}
+
+/* ---------------- exportar ---------------- */
+function openExport(scope) {
+  const sets = { all: live(), vis: VIS.filter(q => !q.trash), sel: selQs() };
+  scope = scope || (S.sel.size > 1 ? 'sel' : 'vis');
+  const o = dialog('⬆ Exportar preguntas', `
+    <div class="f2"><label>¿Qué preguntas?<select id="xScope"><option value="all">Todo el banco (${sets.all.length})</option><option value="vis" ${scope === 'vis' ? 'selected' : ''}>Lo que se ve ahora (${sets.vis.length})</option><option value="sel" ${scope === 'sel' ? 'selected' : ''} ${sets.sel.length ? '' : 'disabled'}>Seleccionadas (${sets.sel.length})</option></select></label>
+    <label>Formato<select id="xFmt"><option value="docx">Word (.docx) — ecuaciones editables</option><option value="print">Imprimir o PDF</option><option value="csv">Excel (.csv) con todos los campos</option><option value="json">Respaldo completo (.json)</option><option value="moodle">Moodle XML</option><option value="gift">GIFT (Moodle)</option><option value="aiken">Aiken (texto, una correcta)</option><option value="txt">Texto con RC:</option></select></label>
+    <label>Respuestas<select id="xAns"><option value="mark">Marcadas ✓ en cada pregunta</option><option value="key">Clave al final</option><option value="none">Sin respuestas</option></select></label>
+    <label>Título<input type="text" id="xTitle" value="Banco de preguntas"></label></div>
+    <div class="flex" style="margin-top:8px"><label class="flex"><input type="checkbox" id="xMeta" checked> Mostrar código, tema y dificultad</label><label class="flex"><input type="checkbox" id="xGroup" checked> Agrupar por curso y tema</label></div>
+    <div class="hint" style="margin-top:8px">El respaldo .json y el Excel se pueden volver a importar sin perder nada (identificador, código y campos). Moodle y GIFT llevan las ecuaciones en formato que Moodle muestra con MathJax.</div>`, null, `<button class="p" id="xGo">Exportar</button>`);
+  const d = o.querySelector('.dlg');
+  d.querySelector('#xGo').onclick = () => {
+    let qs = sets[d.querySelector('#xScope').value].slice(); const f = d.querySelector('#xFmt').value, title = d.querySelector('#xTitle').value || 'Banco de preguntas', base = title.replace(/[^\wáéíóúñÁÉÍÓÚÑ\-]+/g, '_');
+    if (!qs.length) return toast('No hay preguntas para exportar');
+    if (d.querySelector('#xGroup').checked) qs.sort((a, b) => String(a.code).localeCompare(String(b.code), 'es', { numeric: true }));
+    const opt = { title, answers: d.querySelector('#xAns').value, meta: d.querySelector('#xMeta').checked, group: d.querySelector('#xGroup').checked };
+    if (f === 'docx') IO.download(base + '.docx', IO.bankDocx(qs, M, opt));
+    else if (f === 'print') IO.printHTML(qs, M, opt);
+    else if (f === 'csv') IO.download(base + '.csv', IO.toCSV(qs, M), 'text/csv;charset=utf-8');
+    else if (f === 'json') IO.download(base + '.json', IO.toJSON(qs, M), 'application/json');
+    else if (f === 'moodle') IO.download(base + '.xml', IO.toMoodle(qs, M), 'application/xml');
+    else if (f === 'gift') IO.download(base + '.gift.txt', IO.toGIFT(qs, M), 'text/plain;charset=utf-8');
+    else if (f === 'aiken') IO.download(base + '_aiken.txt', IO.toAiken(qs), 'text/plain;charset=utf-8');
+    else IO.download(base + '.txt', IO.toText(qs), 'text/plain;charset=utf-8');
+    o.remove(); toast(`${qs.length} pregunta(s) exportadas`);
+  };
+}
+
+/* ---------------- catálogos: cursos, temas, campos y códigos ---------------- */
+function openCfg(tab = 'cursos') {
+  const used = k => v => B.some(q => !q.trash && (k === 'curso' ? q.curso === v : q.tema === v));
+  const html = () => `<div class="flex" style="margin-bottom:10px">${[['cursos', 'Cursos'], ['temas', 'Temas'], ['campos', 'Campos propios'], ['codigos', 'Códigos']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>` + (
+    tab === 'cursos' ? `<div class="hint">El código del curso inicia el código de cada pregunta (BBA-ENZ-0032).</div><table class="t"><tr><th>Código</th><th>Nombre</th><th>Preguntas</th><th></th></tr>${M.cursos.map((c, i) => `<tr><td><input type="text" data-cc="${i}" value="${esc(c.code)}" style="width:80px;text-transform:uppercase"></td><td><input type="text" data-cn="${i}" value="${esc(c.name)}"></td><td>${B.filter(q => q.curso === c.code && !q.trash).length}</td><td>${used('curso')(c.code) ? '' : `<button class="sm w" data-cdel="${i}">✕</button>`}</td></tr>`).join('')}</table><button class="sm" id="cAdd" style="margin-top:6px">＋ Curso</button>`
+    : tab === 'temas' ? `<div class="hint">El código del tema es la parte del medio (BBA-<b>ENZ</b>-0032). Al cambiarlo se recodifican sus preguntas.</div><table class="t"><tr><th>Tema</th><th>Código</th><th>Preguntas</th><th></th></tr>${[...new Set([...M.temas.map(t => t.name), ...live().map(q => q.tema).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'es')).map(n => { if (!M.temas.some(t => t.name === n)) CJ.temaCode(M, n); const t = M.temas.find(x => x.name === n); return `<tr><td><input type="text" data-tn="${esc(n)}" value="${esc(n)}"></td><td><input type="text" data-tc="${esc(n)}" value="${esc(t.code)}" style="width:80px;text-transform:uppercase"></td><td>${live().filter(q => q.tema === n).length}</td><td>${used('tema')(n) ? '' : `<button class="sm w" data-tdel="${esc(n)}">✕</button>`}</td></tr>`; }).join('')}</table>`
+    : tab === 'campos' ? `<div class="hint">Campos que agregas a todas las preguntas: sirven para filtrar, agrupar, importar y exportar.</div><table class="t"><tr><th>Nombre</th><th>Tipo</th><th>Opciones (lista, separadas por coma)</th><th></th></tr>${M.fields.map((f, i) => `<tr><td><input type="text" data-fl="${i}" value="${esc(f.label)}"></td><td><select data-ft="${i}">${[['texto', 'Texto'], ['lista', 'Lista'], ['numero', 'Número'], ['sino', 'Sí / no']].map(([v, l]) => `<option value="${v}" ${f.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td><input type="text" data-fo="${i}" value="${esc((f.options || []).join(', '))}" ${f.type === 'lista' ? '' : 'disabled'}></td><td><button class="sm w" data-fdel="${i}">✕</button></td></tr>`).join('')}</table><button class="sm" id="fAdd" style="margin-top:6px">＋ Campo</button>`
+    : `<div class="hint">Formato: CURSO-TEMA-0001 (consecutivo por curso y tema). Si una pregunta cambia de curso o tema, recibe un código nuevo y el anterior queda guardado para buscarla.</div>
+       <div class="flex" style="margin-top:10px"><button id="kAll">⟳ Recodificar todo el banco</button><button id="kDup">Revisar códigos repetidos</button></div><div id="kMsg" class="hint" style="margin-top:8px"></div>`);
+  const o = dialog('⚙ Cursos, temas, campos y códigos', '<div id="cfgB"></div>', null, `<button class="p" id="cfgOk">Guardar</button>`), d = o.querySelector('.dlg'), box = d.querySelector('#cfgB');
+  const draw = () => { box.innerHTML = html(); bind(); };
+  const ren = new Map();
+  function bind() {
+    box.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
+    box.querySelectorAll('[data-cc]').forEach(i => i.onchange = () => { const c = M.cursos[+i.dataset.cc], nv = i.value.trim().toUpperCase(); if (!nv || M.cursos.some(x => x !== c && x.code === nv)) { toast('Código vacío o repetido'); i.value = c.code; return; } ren.set('c:' + c.code, nv); c.code = nv; });
+    box.querySelectorAll('[data-cn]').forEach(i => i.onchange = () => M.cursos[+i.dataset.cn].name = i.value.trim());
+    box.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => { M.cursos.splice(+b.dataset.cdel, 1); draw(); });
+    if (box.querySelector('#cAdd')) box.querySelector('#cAdd').onclick = () => { M.cursos.push({ code: 'NUE' + (M.cursos.length + 1), name: 'Curso nuevo' }); draw(); };
+    box.querySelectorAll('[data-tn]').forEach(i => i.onchange = () => { const old = i.dataset.tn, nv = i.value.trim(); if (!nv) return; const t = M.temas.find(x => x.name === old); if (t) t.name = nv; ren.set('t:' + old, nv); });
+    box.querySelectorAll('[data-tc]').forEach(i => i.onchange = () => { const t = M.temas.find(x => x.name === i.dataset.tc), nv = i.value.trim().toUpperCase(); if (!nv || M.temas.some(x => x !== t && x.code === nv)) { toast('Código vacío o repetido'); i.value = t.code; return; } t.code = nv; ren.set('tc:' + t.name, nv); });
+    box.querySelectorAll('[data-tdel]').forEach(b => b.onclick = () => { M.temas = M.temas.filter(t => t.name !== b.dataset.tdel); draw(); });
+    box.querySelectorAll('[data-fl]').forEach(i => i.onchange = () => M.fields[+i.dataset.fl].label = i.value.trim());
+    box.querySelectorAll('[data-ft]').forEach(s => s.onchange = () => { M.fields[+s.dataset.ft].type = s.value; draw(); });
+    box.querySelectorAll('[data-fo]').forEach(i => i.onchange = () => M.fields[+i.dataset.fo].options = i.value.split(',').map(x => x.trim()).filter(Boolean));
+    box.querySelectorAll('[data-fdel]').forEach(b => b.onclick = () => { if (confirm('¿Quitar este campo? (los valores guardados en las preguntas se conservan ocultos)')) { M.fields.splice(+b.dataset.fdel, 1); draw(); } });
+    if (box.querySelector('#fAdd')) box.querySelector('#fAdd').onclick = () => { const l = prompt('Nombre del campo:'); if (!l) return; let k = CJ.deacc(l).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'campo'; while (M.fields.some(f => f.key === k)) k += '_'; M.fields.push({ key: k, label: l, type: 'texto' }); draw(); };
+    if (box.querySelector('#kAll')) box.querySelector('#kAll').onclick = async () => { if (!confirm('¿Recalcular el código de todas las preguntas? Los códigos anteriores quedan guardados para buscarlas.')) return; const L = live().sort((a, b) => String(a.created || '').localeCompare(String(b.created || ''))); L.forEach(q => q.code = null); await change(L, q => CJ.assignCode(M, B, q, true), 'Recodificar todo'); box.querySelector('#kMsg').textContent = `${L.length} preguntas recodificadas.`; };
+    if (box.querySelector('#kDup')) box.querySelector('#kDup').onclick = async () => { const seen = new Map(), dup = []; live().forEach(q => { if (seen.has(q.code)) dup.push(q); else seen.set(q.code, q); }); if (!dup.length) { box.querySelector('#kMsg').textContent = 'No hay códigos repetidos.'; return; } dup.forEach(q => q.code = null); await change(dup, q => CJ.assignCode(M, B, q, true), 'Arreglar códigos repetidos'); box.querySelector('#kMsg').textContent = `${dup.length} pregunta(s) recibieron código nuevo.`; };
+  }
+  draw();
+  d.querySelector('#cfgOk').onclick = async () => {
+    const qs = [];
+    ren.forEach((nv, k) => { const [t, old] = [k.split(':')[0], k.slice(k.indexOf(':') + 1)]; B.forEach(q => { if (t === 'c' && q.curso === old) { q.curso = nv; qs.push(q); } if (t === 't' && q.tema === old) { q.tema = nv; qs.push(q); } if (t === 'tc' && q.tema === old) qs.push(q); }); });
+    await CJ.saveBankMeta(M);
+    const u = [...new Set(qs)]; if (u.length) await change(u, q => CJ.assignCode(M, B, q, true), 'Catálogos');
+    o.remove(); renderAll(); toast('Guardado');
+  };
+}
+function help() {
+  const K = [['/', 'Buscar'], ['N', 'Nueva pregunta'], ['Enter', 'Editar la pregunta enfocada'], ['Esc', 'Salir del editor / quitar selección'], ['↑ ↓ · J K', 'Moverse'], ['Shift+↑↓', 'Extender la selección'], ['Espacio', 'Seleccionar / quitar'], ['Ctrl+A', 'Seleccionar todo lo visible'],
+    ['Clic · Ctrl+clic · Shift+clic', 'Seleccionar una, varias sueltas o un rango'], ['Arrastrar sobre la lista', 'Pintar selección'], ['Shift + pasar el mouse', 'Agregar a la selección'], ['Arrastrar al árbol', 'Clasificar (con Alt: copiar)'],
+    ['C · T · R · B · S', 'Asignar curso, tema, área, banco o estado'], ['1 · 2 · 3 · 0', 'Dificultad fácil, media, difícil, ninguna'], ['F', 'Fijar en todas las formas'], ['E · Shift+E', 'Agregar o quitar del próximo examen'],
+    ['Ctrl+D', 'Duplicar'], ['Ctrl+C · Ctrl+V', 'Copiar como texto · pegar e importar'], ['Supr', 'Papelera'], ['Ctrl+Z · Ctrl+Y', 'Deshacer · rehacer'], ['Ctrl+I · Ctrl+E', 'Importar · exportar'],
+    ['Alt+1…5 (en el editor)', 'Marcar la correcta'], ['Ctrl+B · Ctrl+I (en el editor)', 'Negrita · cursiva'], ['Ctrl+= · Ctrl+Shift+=', 'Subíndice · superíndice'], ['Ctrl+M', 'Ecuación $…$'], ['Ctrl+Shift+Q', 'Convertir química y unidades'], ['Ctrl+Enter', 'Guardar y volver a la lista'], ['Clic derecho / toque largo', 'Todas las opciones']];
+  dialog('Atajos de teclado', `<table class="t">${K.map(([k, d]) => `<tr><td style="width:44%">${k.split(' · ').map(x => `<span class="kbd">${esc(x)}</span>`).join(' · ')}</td><td>${esc(d)}</td></tr>`).join('')}</table><div class="hint" style="margin-top:10px">Texto: **negrita**, *cursiva*, _{subíndice}, ^{superíndice}, $ecuación LaTeX$ y $\\ce{química}$. Banco · Calificador, desarrollado por JMV.</div>`);
+}
+
+/* ---------------- teclado ---------------- */
+document.addEventListener('keydown', e => {
+  const inEd = e.target.closest && e.target.closest('#ed'), typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName), ctrl = e.ctrlKey || e.metaKey;
+  if ($('.ovl')) return;
+  if (MENU && e.key === 'Escape') { closeMenu(); return; }
+  if (ctrl && e.key.toLowerCase() === 'z' && !(typing && inEd)) { e.preventDefault(); return undo(); }
+  if (ctrl && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z')) && !(typing && inEd)) { e.preventDefault(); return undo(true); }
+  if (inEd && typing) {
+    const q = ED && byId(ED.id);
+    if (e.altKey && /^[1-9]$/.test(e.key) && q) { e.preventDefault(); return toggleCorrect(q, +e.key - 1); }
+    if (e.altKey && /^Key[A-J]$/.test(e.code) && q) { e.preventDefault(); return toggleCorrect(q, e.code.charCodeAt(3) - 65); }
+    if (ctrl && e.key === 'Enter') { e.preventDefault(); closeEdit(); $('#rows').focus(); return; }
+    if (e.key === 'Escape') { e.target.blur(); $('#rows').focus(); return; }
+    if (e.target.tagName === 'TEXTAREA') {
+      if (ctrl && e.key.toLowerCase() === 'b') { e.preventDefault(); return fmt(e.target, 'b'); }
+      if (ctrl && e.key.toLowerCase() === 'i') { e.preventDefault(); return fmt(e.target, 'i'); }
+      if (ctrl && (e.key === '=' || e.key === '+') && e.shiftKey) { e.preventDefault(); return fmt(e.target, 'sup'); }
+      if (ctrl && e.key === '=') { e.preventDefault(); return fmt(e.target, 'sub'); }
+      if (ctrl && e.key.toLowerCase() === 'm') { e.preventDefault(); return fmt(e.target, 'math'); }
+    }
+    if (ctrl && e.shiftKey && e.key.toLowerCase() === 'q' && q) { e.preventDefault(); return sciDialog([q]); }
+    return;
+  }
+  if (typing) { if (e.key === 'Escape') e.target.blur(); if (e.key === 'ArrowDown' && e.target.id === 'q') { e.preventDefault(); $('#rows').focus(); move(1, false); } return; }
+  const qs = selQs(), k = e.key;
+  if (k === '/') { e.preventDefault(); return $('#q').focus(); }
+  if (k === '?') return help();
+  if (ctrl && k.toLowerCase() === 'i') { e.preventDefault(); return openImport(); }
+  if (ctrl && k.toLowerCase() === 'e') { e.preventDefault(); return openExport(); }
+  if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); S.sel = new Set(VIS.map(q => q.id)); syncSel(); return renderEditor(); }
+  if (ctrl && k.toLowerCase() === 'd' && qs.length) { e.preventDefault(); return duplicate(qs); }
+  if (ctrl && k.toLowerCase() === 'c' && qs.length && !window.getSelection().toString()) { e.preventDefault(); return copyText(qs); }
+  if (ctrl && e.shiftKey && k.toLowerCase() === 'q' && qs.length) { e.preventDefault(); return sciDialog(qs); }
+  if (ctrl) return;
+  if (k === 'ArrowDown' || k === 'j') { e.preventDefault(); return move(1, e.shiftKey); }
+  if (k === 'ArrowUp' || k === 'k') { e.preventDefault(); return move(-1, e.shiftKey); }
+  if (k === 'Escape') { S.sel.clear(); syncSel(); return renderEditor(); }
+  if (k === 'n' || k === 'N') { e.preventDefault(); return newQuestion(); }
+  if (k === ' ' && S.focus) { e.preventDefault(); S.sel.has(S.focus) ? S.sel.delete(S.focus) : S.sel.add(S.focus); syncSel(); return renderEditor(); }
+  if (k === 'Enter' && S.focus) { e.preventDefault(); selectOnly(S.focus); syncSel(); renderEditor(); openEdMobile(); return setTimeout(() => $('#eStem') && $('#eStem').focus(), 20); }
+  if (!qs.length) return;
+  if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); return qs.every(q => q.trash) ? destroy(qs) : toTrash(qs); }
+  const L = k.toLowerCase();
+  if (L === 'c') { e.preventDefault(); return chooser('curso', qs); } if (L === 't') { e.preventDefault(); return chooser('tema', qs); } if (L === 'r') { e.preventDefault(); return chooser('area', qs); }
+  if (L === 'b') { e.preventDefault(); return chooser('banco', qs); } if (L === 's') { e.preventDefault(); return chooser('estado', qs); }
+  if (/^[0-3]$/.test(k)) return change(qs, q => { if (k === '0') delete q.dif; else q.dif = k; }, 'Dificultad');
+  if (L === 'f') { const v = !qs.every(q => q.fixed); return change(qs, q => q.fixed = v, v ? 'Fijar' : 'No fijar'); }
+  if (k === 'E') return cartDel(qs); if (k === 'e') return cartAdd(qs);
+});
+function move(d, ext) {
+  const ids = VIS.map(q => q.id); let i = ids.indexOf(S.focus); i = Math.max(0, Math.min(ids.length - 1, (i < 0 ? -1 : i) + d)); const id = ids[i]; if (!id) return;
+  if (ext) { S.sel.add(id); if (!S.anchor) S.anchor = id; S.focus = id; } else selectOnly(id);
+  if (i >= S.limit) { S.limit = i + 100; renderList(); }
+  syncSel(); const r = $(`#rows .row[data-id="${id}"]`); r && r.scrollIntoView({ block: 'nearest' }); clearTimeout(PAINT_T); PAINT_T = setTimeout(renderEditor, 80);
+}
+document.addEventListener('paste', e => { if (/INPUT|TEXTAREA/.test(e.target.tagName) || $('.ovl')) return; const t = e.clipboardData.getData('text/plain'); if (t && t.trim().length > 10) { e.preventDefault(); openImport(); setTimeout(() => { const ta = $('#iText'); if (ta) ta.value = t; }, 30); } });
+
+/* ---------------- barra superior ---------------- */
+$('#bNew').onclick = newQuestion; $('#bImp').onclick = () => openImport(); $('#bExp').onclick = () => openExport(); $('#bUndo').onclick = () => undo(); $('#bRedo').onclick = () => undo(true);
+$('#bCfg').onclick = () => openCfg(); $('#bHelp').onclick = help; $('#bTree').onclick = () => $('#treeP').classList.toggle('show');
+$('#bCart').onclick = () => {
+  const n = CJ.cart.get().length;
+  showMenu([{ label: `Ver las ${n} preguntas elegidas`, act: () => { S.node = { k: 'smart', id: 'cart' }; renderAll(); } },
+    { label: '✏️ Ir a Generar con estas preguntas', dis: !n, act: () => { localStorage.setItem('gen_source', 'cart'); if (window.parent !== window && window.parent.setView) window.parent.setView('gen'); else location.href = 'gen.html'; } },
+    { label: '🗑️ Vaciar la lista', dis: !n, act: () => { CJ.cart.set([]); render(); } }], $('#bCart').getBoundingClientRect().left, 46);
+};
+
+/* ---------------- inicio ---------------- */
+async function reload() {
+  const cur = ED && byId(ED.id);
+  B = await DB.all('bank'); M = await CJ.getBankMeta(); QS = (await DB.get('meta', 'qstats')) || {}; DUPS = null;
+  if (cur) { const i = B.findIndex(q => q.id === cur.id); if (i >= 0 && (B[i].upd || 0) <= (cur.upd || 0)) B[i] = cur; else { ED = null; } }
+}
+(async () => {
+  if (window.parent === window && !(+localStorage.getItem('cal_unlock_until') > Date.now())) { document.body.innerHTML = '<div class="locked"><h2>🔒 Banco bloqueado</h2><p>Abre el Calificador y desbloquéalo con tu clave; luego vuelve a abrir el banco.</p><p><a href="./">Ir al Calificador</a></p></div>'; return; }
+  await DB.open(); await CJ.migrateBank(); await reload();
+  const old = B.filter(q => q.trash && Date.now() - q.trash > 60 * 864e5); if (old.length) { await DB.delMany('bank', old.map(q => q.id)); await reload(); }
+  renderAll();
+  let T; if (CJ.bc) CJ.bc.onmessage = ev => { if (ev.data && (ev.data.t === 'synced' || ev.data.t === 'changed' || ev.data.t === 'cart')) { clearTimeout(T); T = setTimeout(async () => { if (ev.data.t !== 'cart') { if (ED) flushEdit(false); await reload(); } if (editingNow()) { renderTree(); renderList(); } else render(); }, 300); } };
+  addEventListener('beforeunload', () => { if (ED) flushEdit(true); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && ED) flushEdit(true); });
+})();
+</script>
+</body>
+</html>
