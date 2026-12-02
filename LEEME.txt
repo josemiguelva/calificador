@@ -111,8 +111,12 @@ Planilla y notas:
     desde Excel/Sheets o importando CSV; define grupos y porcentajes (Quices 50 %, Parciales 40 %…).
  8. ⬇ Planilla CSV → abre en Excel, Google Sheets (Importar, separador punto y coma) o Memphis (Cursos → importar planilla).
 Portal de notas para estudiantes:
- 9. 🌐 Portal de notas → "Generar claves" → "⬇ Claves CSV" y envía a cada uno su clave (correo combinado o Memphis).
-10. "🌐 Publicar notas ahora" cada vez que cambien. Los estudiantes entran a .../notas/ con documento + clave.
+ 9. 🌐 Portal de notas → "Generar claves" → "Claves y envío por correo": ✉️ abre tu correo con el mensaje listo para
+    cada estudiante (asunto y texto editables, marca la fecha de envío); 📋 copia el mensaje (WhatsApp); también
+    "⬇ Claves CSV" para combinación de correspondencia o Memphis.
+10. Marca "Publicar automáticamente": cada cambio de notas (escaneo, corrección de clave, anulación, nota manual)
+    se publica solo en ~30 s desde el equipo que tiene el token. O "🌐 Publicar notas ahora".
+    Anular una pregunta: 📊 Estadística → "anular (no cuenta)": la nota se recalcula sobre las que quedan.
 
 E2. REVISIÓN CON EL ESTUDIANTE Y ARCHIVAR
 ------------------------------------------

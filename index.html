@@ -1599,19 +1599,33 @@ function tabPortal(c) {
       ${!needClave ? '<div class="mut">⚠ Solo con el documento, cualquiera que conozca el documento de otro puede ver sus notas.</div>' : ''}
       ${noDoc ? `<div class="pill r">${noDoc} estudiante(s) sin documento en la lista: no podrán entrar.</div>` : ''}
       ${needClave ? `<div class="row"><button class="b sm" id="ptGen" ${missing ? '' : 'disabled'}>🔑 Generar claves faltantes (${missing})</button><button class="b s sm" id="ptCsv">⬇ Claves CSV (para enviarlas por correo)</button></div>
-      <details><summary>Ver claves</summary><table class="t"><tr><th>N.º</th><th>Estudiante</th><th>Documento</th><th>Clave</th><th></th></tr>${c.students.map(p => `<tr><td>${p.lista}</td><td>${esc(studentName(p))}</td><td>${esc(p.documento)}</td><td><code>${pt.claves[p.lista] || '—'}</code></td><td><button class="b s sm" data-newk="${p.lista}">nueva</button></td></tr>`).join('')}</table></details>
-      <div class="mut">Envía a cada estudiante solo su clave (el CSV sirve para tu combinación de correspondencia o para Memphis → ✉️ resúmenes). Si un estudiante la pierde, toca “nueva” y vuelve a publicar.</div>` : ''}
+      <details ${st.ptOpen ? 'open' : ''} id="ptKeys"><summary>Claves y envío por correo (${Object.keys(pt.sent || {}).filter(l => c.students.some(p => p.lista === l)).length}/${c.students.length} enviadas)</summary>
+        <div class="row"><label>Asunto <input type="text" id="ptSubj" value="${esc(pt.mailSubject || MAIL_SUBJ)}"></label></div>
+        <label class="mut">Mensaje — usa {nombre}, {nombres}, {clave}, {documento}, {pagina}, {curso}</label><textarea id="ptBody" rows="6">${esc(pt.mailBody || MAIL_BODY)}</textarea>
+        <div class="row"><button class="b sm" id="ptNext">✉️ Enviar a la siguiente persona sin enviar</button><span class="mut">Abre tu correo con el mensaje listo; lo envías y vuelves por la siguiente.</span></div>
+        <div class="tscroll"><table class="t"><tr><th>N.º</th><th>Estudiante</th><th>Correo</th><th>Clave</th><th>Enviada</th><th></th></tr>${c.students.map(p => `<tr><td>${p.lista}</td><td>${esc(studentName(p))}</td><td class="mut">${esc(p.correo || '—')}</td><td><code>${pt.claves[p.lista] || '—'}</code></td><td class="mut">${(pt.sent || {})[p.lista] ? '✓ ' + esc(pt.sent[p.lista].slice(5, 10)) : ''}</td>
+          <td style="white-space:nowrap"><button class="b sm" data-mail="${p.lista}" ${p.correo && pt.claves[p.lista] ? '' : 'disabled'} title="Abrir el correo con su clave">✉️</button><button class="b s sm" data-copy="${p.lista}" ${pt.claves[p.lista] ? '' : 'disabled'} title="Copiar el mensaje (para WhatsApp u otro medio)">📋</button><button class="b s sm" data-newk="${p.lista}">nueva</button></td></tr>`).join('')}</table></div></details>
+      <div class="mut">Cada estudiante recibe solo su clave. También puedes usar el CSV con tu combinación de correspondencia o con Memphis. Si alguien la pierde, toca “nueva” y vuelve a publicar.</div>` : ''}
       <div class="row"><label class="chk"><input type="checkbox" id="ptHints" ${pt.hints !== false ? 'checked' : ''}> Sugerir temas para reforzar según cada quiz (solo el nombre del tema; nunca preguntas ni respuestas)</label></div>
       <div class="row"><label>Mensaje que verán los estudiantes (opcional) <input type="text" id="ptNote" value="${esc(pt.note || '')}" placeholder="Ej.: Las notas de informes se actualizan cada viernes."></label></div></div>
     <div class="card"><h2>Publicar</h2>
       <div class="row"><button class="b" id="ptPub">🌐 Publicar notas ahora</button><button class="b s sm" id="ptDl">⬇ Descargar archivos (para subirlos a mano)</button></div>
-      <div class="mut">Se publica la planilla completa (exámenes escaneados + notas manuales + acumulada). Vuelve a publicar cada vez que cambien las notas. GitHub tarda 1–2 minutos en mostrar la versión nueva.</div><div id="ptLog" class="mut"></div></div>
+      <div class="row"><label class="chk"><input type="checkbox" id="ptAuto" ${pt.auto ? 'checked' : ''}> Publicar automáticamente cuando cambien las notas (escaneos, correcciones, anulaciones, notas manuales)</label></div>
+      <div class="mut">Se publica la planilla completa (exámenes escaneados + notas manuales + acumulada). Con la publicación automática, la app vuelve a publicar sola ~30 s después de cada cambio en los equipos que tengan guardado el token de GitHub${P.token ? ' (este sí lo tiene)' : ' (este equipo no lo tiene: configúralo abajo)'}; los cambios hechos en el celular se publican cuando el PC con token los recibe. GitHub tarda 1–2 minutos en mostrar la versión nueva.</div><div id="ptLog" class="mut">${pt.autoLog ? esc(pt.autoLog) : ''}</div></div>
     <div class="card"><details ${P.token ? '' : 'open'}><summary><b>Configuración de publicación</b> (una vez por equipo)</summary>
       <div class="row"><label>Usuario de GitHub <input type="text" id="ptOwner" value="${esc(P.owner || '')}" placeholder="tu-usuario"></label><label>Repositorio de notas <input type="text" id="ptRepo" value="${esc(P.repo || 'notas')}"></label></div>
       <div class="row"><label>Token de GitHub (solo para ese repositorio) <input type="text" id="ptToken" value="${P.token ? '••••••••' + P.token.slice(-4) : ''}" placeholder="github_pat_…" autocomplete="off"></label></div>
       <div class="mut">El token queda guardado solo en este equipo (no va en los respaldos). Créalo en GitHub → Settings → Developer settings → Fine-grained tokens, con acceso solo al repositorio de notas y permiso “Contents: Read and write”.</div>
       <div class="row"><button class="b s sm" id="ptSave">Guardar configuración</button><button class="b w sm" id="ptForget">Olvidar token</button></div></details></div>`;
-  const save = async () => { pt.mode = $('#ptMode').value; pt.note = $('#ptNote').value; pt.hints = $('#ptHints').checked; await saveCourse(c); };
+  const save = async () => { pt.mode = $('#ptMode').value; pt.note = $('#ptNote').value; pt.hints = $('#ptHints').checked; pt.auto = $('#ptAuto').checked; if ($('#ptSubj')) { pt.mailSubject = $('#ptSubj').value; pt.mailBody = $('#ptBody').value; } await saveCourse(c); };
+  $('#ptAuto').onchange = async () => { await save(); toast(pt.auto ? 'Publicación automática activada' : 'Publicación automática desactivada'); if (pt.auto) autoPublishSoon(1000); };
+  if ($('#ptKeys')) $('#ptKeys').ontoggle = () => st.ptOpen = $('#ptKeys').open;
+  if ($('#ptSubj')) { $('#ptSubj').onchange = save; $('#ptBody').onchange = save; }
+  const mailFor = p => { const f = s => String(s || '').replace(/\{nombre\}/g, studentName(p)).replace(/\{nombres\}/g, p.nombres || studentName(p)).replace(/\{clave\}/g, pt.claves[p.lista] || '').replace(/\{documento\}/g, p.documento || '').replace(/\{pagina\}/g, P.url || '').replace(/\{curso\}/g, c.name); return { subj: f($('#ptSubj').value), body: f($('#ptBody').value) }; };
+  const sendTo = async p => { const m = mailFor(p); location.href = `mailto:${encodeURIComponent(p.correo)}?subject=${encodeURIComponent(m.subj)}&body=${encodeURIComponent(m.body)}`; pt.sent = pt.sent || {}; pt.sent[p.lista] = new Date().toISOString(); await save(); setTimeout(() => tabPortal(c), 800); };
+  w.querySelectorAll('[data-mail]').forEach(b => b.onclick = () => sendTo(c.students.find(p => p.lista === b.dataset.mail)));
+  w.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const p = c.students.find(x => x.lista === b.dataset.copy), m = mailFor(p); try { await navigator.clipboard.writeText(m.body); toast('Mensaje copiado'); } catch (e) { prompt('Copia el mensaje:', m.body); } });
+  if ($('#ptNext')) $('#ptNext').onclick = () => { const p = c.students.find(x => x.correo && pt.claves[x.lista] && !(pt.sent || {})[x.lista]); if (!p) return toast('Ya se envió a todos los que tienen correo y clave'); sendTo(p); };
   $('#ptHints').onchange = save;
   $('#ptMode').onchange = async () => { await save(); tabPortal(c); };
   $('#ptNote').onchange = save;
@@ -1633,11 +1647,38 @@ function tabPortal(c) {
     try {
       log.textContent = 'Cifrando las notas…'; const F = await buildPortalFiles(c); if (!F) return;
       for (const f of F) { log.textContent = 'Subiendo ' + f.path + '…'; await ghPut(Q, f.path, f.data, `Notas: ${c.name}`); }
-      c.portal.published = new Date().toISOString(); await saveCourse(c);
+      c.portal.published = new Date().toISOString(); localStorage.setItem('cal_pubhash_' + c.id, await portalHash(c)); await saveCourse(c);
       log.innerHTML = `✓ Publicado. Los estudiantes entran en <a href="${esc(Q.url)}" target="_blank" rel="noopener">${esc(Q.url)}</a> (1–2 min).`;
     } catch (e) { log.textContent = '✗ ' + e.message; }
     finally { $('#ptPub').disabled = false; }
   };
+}
+const MAIL_SUBJ = 'Tu clave para consultar las notas de {curso}';
+const MAIL_BODY = 'Hola, {nombres}:\n\nPuedes consultar tus notas de {curso} cuando quieras en:\n{pagina}\n\nEntra con tu número de documento ({documento}) y esta clave personal: {clave}\n\nNo la compartas: con ella cualquiera podría ver tus notas.\n\nSaludos.';
+/* huella de lo que se publicaría (para saber si cambió algo desde la última publicación) */
+async function portalHash(c) {
+  const cols = courseCols(c), vals = await courseValues(c, cols);
+  const s = JSON.stringify([c.name, c.students.map(p => [p.lista, p.documento, studentName(p)]), cols.map(k => [k.id, k.name, k.date, k.group]), vals, c.groups, c.decimals, c.pass, c.max, c.portal.mode, c.portal.claves, c.portal.note, c.portal.hints, HINTS]);
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); return [...d.slice(0, 12)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+let AUTOPUB_T = null, AUTOPUB_BUSY = false;
+function autoPublishSoon(ms = 30000) { if (!st.courses || !st.courses.some(c => c.portal && c.portal.auto && !c.archived) || !portalCfg().token) return; clearTimeout(AUTOPUB_T); AUTOPUB_T = setTimeout(autoPublish, ms); }
+async function autoPublish() {
+  if (AUTOPUB_BUSY) return autoPublishSoon(10000); if (!navigator.onLine) return autoPublishSoon(60000);
+  const Q = portalCfg(); if (!Q.owner || !Q.token) return;
+  AUTOPUB_BUSY = true;
+  try {
+    for (const c of st.courses.filter(c => c.portal && c.portal.auto && !c.archived)) {
+      ensureCourse(c);
+      if (c.portal.mode !== 'doc' && c.students.some(p => !c.portal.claves[p.lista])) { c.portal.autoLog = '⚠ Publicación automática en pausa: faltan claves por generar.'; continue; }
+      const h = await portalHash(c); if (h === localStorage.getItem('cal_pubhash_' + c.id)) continue;
+      const F = await buildPortalFiles(c); if (!F) continue;
+      for (const f of F) await ghPut(Q, f.path, f.data, `Notas (automático): ${c.name}`);
+      c.portal.published = new Date().toISOString(); c.portal.autoLog = '✓ Publicado automáticamente ' + new Date().toLocaleString('es-CO');
+      localStorage.setItem('cal_pubhash_' + c.id, h); await saveCourse(c);
+    }
+  } catch (e) { console.warn(e); const c = st.courses.find(c => c.portal && c.portal.auto); if (c) c.portal.autoLog = '✗ Publicación automática: ' + e.message; autoPublishSoon(120000); }
+  finally { AUTOPUB_BUSY = false; }
 }
 async function buildPortalFiles(c) {
   const pt = c.portal, needClave = pt.mode !== 'doc';
@@ -1983,7 +2024,7 @@ async function syncPass() {
   let fetched = 0; for (const id of need) { if (fetched >= 40) break; if (await DB.get('blobs', 'qimg:' + id)) continue; if (await fetchQImg(id)) fetched++; }
   /* 5) refrescar la pantalla si llegó algo */
   const sig = JSON.stringify([Object.keys(Mc).length, Object.keys(Mb).length, revs, sbm.upd || 0]);
-  if (sig !== SYNC.sig || got) { SYNC.sig = sig; if (CJ.bc) CJ.bc.postMessage({ t: 'synced' }); await loadAll(); if (!$('#modal') || $('#modal').classList.contains('hidden')) { if (!['scan', 'gen', 'banco'].includes(st.view)) render(); } }
+  if (sig !== SYNC.sig || got) { SYNC.sig = sig; if (CJ.bc) CJ.bc.postMessage({ t: 'synced' }); await loadAll(); autoPublishSoon(); if (!$('#modal') || $('#modal').classList.contains('hidden')) { if (!['scan', 'gen', 'banco'].includes(st.view)) render(); } }
 }
 async function adoptRemoteVault(rl) {
   const pass = await askPass('Tu Dropbox ya tiene datos del Calificador protegidos con otra clave (la del otro equipo). Escríbela para unir este equipo a esos datos. Lo que tengas aquí se conserva y se suma.');

@@ -7,7 +7,7 @@ const CJ = {};
 CJ.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 CJ.uid = () => 'q_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 try { CJ.bc = new BroadcastChannel('calificador'); } catch (e) { CJ.bc = null; }
-CJ.changed = () => { if (typeof syncSoon === 'function') syncSoon(); else if (CJ.bc) CJ.bc.postMessage({ t: 'changed' }); };
+CJ.changed = () => { if (typeof syncSoon === 'function') syncSoon(); else if (CJ.bc) CJ.bc.postMessage({ t: 'changed' }); if (typeof autoPublishSoon === 'function') autoPublishSoon(); };
 
 /* ---------------- almacenamiento (IndexedDB) ---------------- */
 const DB = (() => {
