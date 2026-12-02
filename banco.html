@@ -144,12 +144,12 @@ const GROUPS = { curso: ['curso', 'tema'], area: ['area', 'tema'], banco: ['banc
 const gLabel = (k, v) => !v ? `(sin ${({ curso: 'curso', tema: 'tema', area: 'área', banco: 'banco', dif: 'dificultad', estado: 'estado' })[k] || 'valor'})` : k === 'curso' ? CJ.cursoName(M, v) : k === 'dif' ? CJ.DIF[v] : k === 'estado' ? CJ.ESTADOS[v] || v : v;
 const gVal = (q, k) => k.startsWith('f:') ? (q.fields || {})[k.slice(2)] || '' : (q[k] || '');
 function groupKeys() { if (S.group.startsWith('f:')) return [S.group]; return GROUPS[S.group] || GROUPS.curso; }
-const SMART = [['all', '📚 Todas'], ['cart', '🛒 Para el próximo examen'], ['uncl', '🏷️ Sin clasificar'], ['noans', '⚠️ Sin respuesta o incompletas'], ['revisar', '🔎 Para revisar'], ['borrador', '📝 Borradores'], ['fixed', '📌 Fijas en todas las formas'], ['lowp', '📉 Bajo acierto (<40 %)'], ['used', '📈 Ya usadas en exámenes'], ['dup', '👯 Posibles duplicadas'], ['trash', '🗑️ Papelera']];
+const SMART = [['all', '📚 Todas'], ['cart', '🛒 Para el próximo examen'], ['uncl', '🏷️ Sin clasificar'], ['noans', '⚠️ Sin respuesta o incompletas'], ['noexp', '💡 Sin explicación'], ['revisar', '🔎 Para revisar'], ['borrador', '📝 Borradores'], ['fixed', '📌 Fijas en todas las formas'], ['lowp', '📉 Bajo acierto (<40 %)'], ['used', '📈 Ya usadas en exámenes'], ['dup', '👯 Posibles duplicadas'], ['trash', '🗑️ Papelera']];
 function smartMatch(id, q) {
   if (id === 'trash') return !!q.trash; if (q.trash) return false;
   switch (id) {
     case 'all': return true; case 'cart': return CJ.cart.get().includes(q.id); case 'uncl': return !q.curso || !q.tema;
-    case 'noans': return !(q.corrects || []).length || q.alternatives.length < 2 || !q.question.trim(); case 'revisar': return q.estado === 'revisar'; case 'borrador': return q.estado === 'borrador';
+    case 'noans': return !(q.corrects || []).length || q.alternatives.length < 2 || !q.question.trim(); case 'revisar': return q.estado === 'revisar'; case 'noexp': return !q.explicacion; case 'borrador': return q.estado === 'borrador';
     case 'fixed': return q.fixed; case 'lowp': { const s = qstat(q.id); return s && s.n >= 5 && s.p < 0.4; } case 'used': return !!qstat(q.id); case 'dup': return DUPS && DUPS.has(q.id);
   }
 }
@@ -217,7 +217,7 @@ let VIS = [];
 function visible() {
   const t = CJ.deacc($('#q').value.trim()).toLowerCase(), words = t.split(/\s+/).filter(Boolean);
   let a = B.filter(q => nodeMatch(q));
-  if (words.length) a = a.filter(q => { const h = CJ.deacc([q.code, ...(q.codes || []), CJ.plain(q.question), ...q.alternatives.map(x => CJ.plain(x.text)), q.tema, q.area, q.banco, CJ.cursoName(M, q.curso), ...Object.values(q.fields || {})].join(' ')).toLowerCase(); return words.every(w => h.includes(w)); });
+  if (words.length) a = a.filter(q => { const h = CJ.deacc([q.code, ...(q.codes || []), CJ.plain(q.question), ...q.alternatives.map(x => CJ.plain(x.text)), q.explicacion || '', q.tema, q.area, q.banco, CJ.cursoName(M, q.curso), ...Object.values(q.fields || {})].join(' ')).toLowerCase(); return words.every(w => h.includes(w)); });
   const s = $('#sort').value, nat = (x, y) => String(x || '~').localeCompare(String(y || '~'), 'es', { numeric: true });
   a.sort(s === 'recent' ? (x, y) => (y.upd || 0) - (x.upd || 0) : s === 'tema' ? (x, y) => nat(x.tema, y.tema) || nat(x.code, y.code) : s === 'dif' ? (x, y) => nat(x.dif, y.dif) || nat(x.code, y.code)
     : s === 'p' ? (x, y) => ((qstat(x.id) || { p: 2 }).p - (qstat(y.id) || { p: 2 }).p) : s === 'manual' ? (x, y) => (x.order ?? 1e9) - (y.order ?? 1e9) || nat(x.code, y.code) : (x, y) => nat(x.code, y.code));
@@ -434,8 +434,8 @@ function flushEdit(final) {
   if (!ED) return; const q = byId(ED.id); if (!q) return;
   const changed = JSON.stringify(stripMeta(q)) !== JSON.stringify(stripMeta(ED.start));
   if (final && changed) {
-    const contentChanged = q.question !== ED.start.question || JSON.stringify(q.alternatives) !== JSON.stringify(ED.start.alternatives) || JSON.stringify(q.corrects) !== JSON.stringify(ED.start.corrects);
-    if (contentChanged) { q.hist = (q.hist || []).concat([{ ts: Date.now(), question: ED.start.question, alternatives: ED.start.alternatives, corrects: ED.start.corrects }]).slice(-20); }
+    const contentChanged = q.question !== ED.start.question || JSON.stringify(q.alternatives) !== JSON.stringify(ED.start.alternatives) || JSON.stringify(q.corrects) !== JSON.stringify(ED.start.corrects) || (q.explicacion || '') !== (ED.start.explicacion || '');
+    if (contentChanged) { q.hist = (q.hist || []).concat([{ ts: Date.now(), question: ED.start.question, alternatives: ED.start.alternatives, corrects: ED.start.corrects, explicacion: ED.start.explicacion }]).slice(-20); }
     if (q.estado === 'borrador' && q.question.trim() && q.alternatives.length >= 2 && (q.corrects || []).length) q.estado = 'lista';
     UNDO.push({ label: 'Editar ' + (q.code || ''), before: new Map([[q.id, clone(ED.start)]]), after: new Map([[q.id, clone(q)]]) }); REDO.length = 0;
     ED.start = clone(q);
@@ -480,6 +480,9 @@ function renderEditor() {
     <div id="alts">${q.alternatives.map((a, i) => altRow(q, a, i)).join('')}</div>
     <div class="flex" style="margin-top:4px"><button class="sm" id="eAddAlt">＋ Alternativa</button><button class="sm" id="eSci" title="Ctrl+Shift+Q">⚗ Química y unidades</button><span class="hint" id="eWarn"></span></div>
     <div class="pv" id="pvAlts">${q.alternatives.map(a => `<div style="${(q.corrects || []).includes(a.letter) ? 'color:var(--ok);font-weight:600' : ''}">${a.letter}) ${CJ.rich(a.text)}</div>`).join('')}</div>
+    <h3>Explicación de la correcta <span class="hint" style="text-transform:none;letter-spacing:0">· retroalimentación; no sale en el quiz impreso</span></h3>
+    <textarea id="eExp" rows="2" placeholder="Por qué la correcta es correcta (y, si quieres, por qué fallan las otras). Admite $…$">${esc(q.explicacion || '')}</textarea>
+    <div class="pv" id="pvExp">${q.explicacion ? CJ.rich(q.explicacion) : '<span class="hint">vista previa</span>'}</div>
     <h3>Notas privadas</h3><textarea id="eNotas" rows="2" placeholder="Solo para ti (no sale en el examen)">${esc(q.notas || '')}</textarea>
     <div id="usoBox">${usoBox(q)}</div>
     ${(q.hist || []).length ? `<h3>Historial</h3><div class="hist">${q.hist.slice().reverse().map((h, i) => `<div>${new Date(h.ts).toLocaleString('es-CO')} · ${esc(CJ.plain(h.question).slice(0, 60))} · RC ${(h.corrects || []).join(',')} <button class="sm" data-hrest="${q.hist.length - 1 - i}">restaurar</button></div>`).join('')}</div>` : ''}
@@ -497,6 +500,7 @@ function bindEditor(q) {
   w.querySelectorAll('textarea').forEach(t => { t.addEventListener('focus', () => LASTTA = t); autoGrow(t); t.addEventListener('input', () => autoGrow(t)); });
   $('#eStem').addEventListener('input', e => { set(q => q.question = e.target.value); $('#pvStem').innerHTML = CJ.rich(q.question); warnEd(q); });
   $('#eNotas').addEventListener('input', e => set(q => { if (e.target.value) q.notas = e.target.value; else delete q.notas; }));
+  $('#eExp').addEventListener('input', e => { set(q => { if (e.target.value.trim()) q.explicacion = e.target.value; else delete q.explicacion; }); $('#pvExp').innerHTML = CJ.rich(q.explicacion || ''); });
   const cls = async (k, v) => { const c = q.curso, t = q.tema; if (v) q[k] = v; else delete q[k]; if (q.curso !== c || q.tema !== t) { CJ.assignCode(M, B, q); await CJ.saveBankMeta(M); $('#eCode').textContent = q.code; } edChanged(true); setTimeout(() => { renderTree(); }, 600); };
   $('#eCurso').onchange = e => cls('curso', e.target.value);
   $('#eTema').onchange = e => cls('tema', e.target.value.trim());
@@ -512,7 +516,7 @@ function bindEditor(q) {
   $('#eAddAlt').onclick = () => { set(q => q.alternatives.push({ letter: CJ.LET[q.alternatives.length], text: '' }), true); redrawAlts(q); const ts = $$('#alts textarea'); ts[ts.length - 1].focus(); };
   $('#eSci').onclick = () => sciDialog([q]);
   bindAlts(q);
-  w.querySelectorAll('[data-hrest]').forEach(b => b.onclick = () => { const h = q.hist[+b.dataset.hrest]; if (!confirm('¿Volver a esta versión? (la actual queda en el historial)')) return; q.hist.push({ ts: Date.now(), question: q.question, alternatives: q.alternatives, corrects: q.corrects }); q.question = h.question; q.alternatives = clone(h.alternatives); q.corrects = clone(h.corrects); q.correctAnswer = q.corrects[0] || null; edChanged(true); renderEditor(); });
+  w.querySelectorAll('[data-hrest]').forEach(b => b.onclick = () => { const h = q.hist[+b.dataset.hrest]; if (!confirm('¿Volver a esta versión? (la actual queda en el historial)')) return; q.hist.push({ ts: Date.now(), question: q.question, alternatives: q.alternatives, corrects: q.corrects }); q.question = h.question; q.alternatives = clone(h.alternatives); q.corrects = clone(h.corrects); if (h.explicacion) q.explicacion = h.explicacion; else delete q.explicacion; q.correctAnswer = q.corrects[0] || null; edChanged(true); renderEditor(); });
   w.querySelectorAll('[data-tb],[data-sym]').forEach(b => b.onmousedown = e => { e.preventDefault(); const ta = LASTTA && w.contains(LASTTA) ? LASTTA : $('#eStem'); if (b.dataset.sym) insertAt(ta, b.dataset.sym); else fmt(ta, b.dataset.tb); });
 }
 function bindAlts(q) {
@@ -652,6 +656,17 @@ c. Alanina
     o.remove(); reviewImport(all, defs, d.querySelector('#iSci').checked);
   }
 }
+function diffChips(a, b) { const ch = diffList(a, b); return ch.length ? ch.map(c => `<span class="chip ${/correcta/.test(c) ? 'w' : 'st'}">${esc(c)}</span>`).join('') : '<span class="chip">sin cambios</span>'; }
+function diffList(a, b) {
+  const ch = [];
+  if (b.question != null && CJ.normTxt(a.question) !== CJ.normTxt(b.question)) ch.push('enunciado');
+  if (b.alternatives && b.alternatives.length && JSON.stringify(a.alternatives.map(x => CJ.normTxt(x.text))) !== JSON.stringify(b.alternatives.map(x => CJ.normTxt(x.text)))) ch.push('alternativas');
+  if (b.corrects && b.corrects.length && (a.corrects || []).join() !== b.corrects.join()) ch.push(`correcta ${(a.corrects || []).join(',') || '—'} → ${b.corrects.join(',')}`);
+  if (b.explicacion && (a.explicacion || '') !== b.explicacion) ch.push(a.explicacion ? 'explicación' : 'explicación nueva');
+  ['curso', 'tema', 'area', 'banco', 'dif', 'estado'].forEach(k => { if (b[k] && b[k] !== a[k]) ch.push(k); });
+  if (b.notas && b.notas !== a.notas) ch.push('notas');
+  return ch;
+}
 function reviewImport(raw, defs, sci) {
   const G = live().map(q => [q, CJ.qGrams(q)]);
   const items = raw.map(r => {
@@ -663,12 +678,12 @@ function reviewImport(raw, defs, sci) {
     const g = CJ.qGrams({ question: q.question || '', alternatives: q.alternatives || [] }); let best = null, bs = 0;
     G.forEach(([b, bg]) => { const s = CJ.sim(g, bg); if (s > bs) { bs = s; best = b; } });
     const same = q.id && byId(q.id);
-    return { q, warn, src, dup: bs >= 0.75 ? { b: best, s: bs } : null, same, act: same ? 'replace' : bs >= 0.92 || !(q.alternatives || []).length ? 'skip' : 'add' };
+    return { q, warn, src, dup: bs >= 0.75 ? { b: best, s: bs } : null, same, act: same ? (diffList(same, q).length ? 'replace' : 'skip') : bs >= 0.92 || !(q.alternatives || []).length ? 'skip' : 'add' };
   });
   const draw = () => items.map((it, i) => `<div class="irow"><input type="checkbox" data-inc="${i}" ${it.act !== 'skip' ? 'checked' : ''}>
     <div><div><b>${i + 1}.</b> ${CJ.rich(it.q.question)}</div>${(it.q.alternatives || []).map(a => `<div class="${(it.q.corrects || []).includes(a.letter) ? 'ok' : ''}">${a.letter}) ${CJ.rich(a.text)}</div>`).join('')}
       <div>${it.warn.map(w => `<span class="chip w">${esc(w)}</span>`).join('')}${it.q.curso ? `<span class="chip">${esc(it.q.curso)}</span>` : ''}${it.q.tema ? `<span class="chip">${esc(it.q.tema)}</span>` : ''}${it.q.dif ? `<span class="chip d${it.q.dif}">${CJ.DIF[it.q.dif]}</span>` : ''}${it.q.fixed ? '<span class="chip">📌</span>' : ''}${it.src ? `<span class="hint"> · ${esc(it.src)}</span>` : ''}</div></div>
-    <div>${it.same ? `<div class="hint">Ya existe (${esc(it.same.code)}).</div><select data-act="${i}"><option value="replace" ${it.act === 'replace' ? 'selected' : ''}>Reemplazar</option><option value="add" ${it.act === 'add' ? 'selected' : ''}>Agregar como nueva</option><option value="skip">Omitir</option></select>`
+    <div>${it.same ? `<div class="hint">Ya existe (${esc(it.same.code)}). ${diffChips(it.same, it.q)}</div><select data-act="${i}"><option value="replace" ${it.act === 'replace' ? 'selected' : ''}>Reemplazar</option><option value="add" ${it.act === 'add' ? 'selected' : ''}>Agregar como nueva</option><option value="skip">Omitir</option></select>`
       : it.dup ? `<div class="hint">Parecida (${Math.round(it.dup.s * 100)} %) a <b>${esc(it.dup.b.code)}</b>: ${esc(CJ.plain(it.dup.b.question).slice(0, 70))}</div><select data-act="${i}"><option value="add" ${it.act === 'add' ? 'selected' : ''}>Agregar igual</option><option value="skip" ${it.act === 'skip' ? 'selected' : ''}>Omitir</option><option value="replace">Reemplazar la existente</option></select>` : '<span class="hint">Nueva</span>'}
       <button class="sm" data-fix="${i}" style="margin-top:4px">✏️ Corregir</button></div></div>`).join('');
   const n = () => items.filter(it => it.act !== 'skip').length;
@@ -692,9 +707,15 @@ function reviewImport(raw, defs, sci) {
     for (const it of items) {
       if (it.act === 'skip') continue;
       const target = it.act === 'replace' ? (it.same || (it.dup && it.dup.b)) : null;
-      const base = { ...it.q }; if (!target || it.act === 'add') delete base.id;
+      let base = { ...it.q }; if (!target || it.act === 'add') delete base.id;
+      if (target && it.act === 'replace') {   // se conserva lo que el archivo no trae (notas, campos, historial)
+        const keep = clone(target); delete keep.hist;
+        Object.entries(base).forEach(([k, v]) => { if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) return; if (k === 'fields') keep.fields = { ...(keep.fields || {}), ...v }; else keep[k] = v; });
+        if (base.alternatives && base.alternatives.length && !(base.corrects && base.corrects.length)) { const t = target.alternatives.filter(a => (target.corrects || []).includes(a.letter)).map(a => a.text); keep.corrects = base.alternatives.filter(a => t.includes(a.text)).map(a => a.letter); }
+        base = keep;
+      }
       const nq = CJ.normQ(base, M); if (!nq) continue;
-      if (target) { before.set(target.id, clone(target)); nq.id = target.id; nq.code = target.code; nq.codes = target.codes; nq.created = target.created; nq.hist = (target.hist || []).concat([{ ts: Date.now(), question: target.question, alternatives: target.alternatives, corrects: target.corrects }]).slice(-20); const i = B.findIndex(x => x.id === target.id); B[i] = nq; if (nq.curso !== target.curso || nq.tema !== target.tema) CJ.assignCode(M, B, nq); }
+      if (target) { before.set(target.id, clone(target)); nq.id = target.id; nq.code = target.code; nq.codes = target.codes; nq.created = target.created; nq.hist = (target.hist || []).concat([{ ts: Date.now(), question: target.question, alternatives: target.alternatives, corrects: target.corrects, explicacion: target.explicacion }]).slice(-20); const i = B.findIndex(x => x.id === target.id); B[i] = nq; if (nq.curso !== target.curso || nq.tema !== target.tema) CJ.assignCode(M, B, nq); }
       else { before.set(nq.id, null); B.push(nq); if (!nq.code || B.some(x => x !== nq && x.code === nq.code)) { nq.code = null; } CJ.assignCode(M, B, nq); }
       after.set(nq.id, nq);
     }
@@ -713,14 +734,14 @@ function openExport(scope) {
     <label>Formato<select id="xFmt"><option value="docx">Word (.docx) — ecuaciones editables</option><option value="print">Imprimir o PDF</option><option value="csv">Excel (.csv) con todos los campos</option><option value="json">Respaldo completo (.json)</option><option value="moodle">Moodle XML</option><option value="gift">GIFT (Moodle)</option><option value="aiken">Aiken (texto, una correcta)</option><option value="txt">Texto con RC:</option></select></label>
     <label>Respuestas<select id="xAns"><option value="mark">Marcadas ✓ en cada pregunta</option><option value="key">Clave al final</option><option value="none">Sin respuestas</option></select></label>
     <label>Título<input type="text" id="xTitle" value="Banco de preguntas"></label></div>
-    <div class="flex" style="margin-top:8px"><label class="flex"><input type="checkbox" id="xMeta" checked> Mostrar código, tema y dificultad</label><label class="flex"><input type="checkbox" id="xGroup" checked> Agrupar por curso y tema</label></div>
+    <div class="flex" style="margin-top:8px"><label class="flex"><input type="checkbox" id="xMeta" checked> Mostrar código, tema y dificultad</label><label class="flex"><input type="checkbox" id="xGroup" checked> Agrupar por curso y tema</label><label class="flex"><input type="checkbox" id="xExp" checked> Incluir explicaciones</label></div>
     <div class="hint" style="margin-top:8px">El respaldo .json y el Excel se pueden volver a importar sin perder nada (identificador, código y campos). Moodle y GIFT llevan las ecuaciones en formato que Moodle muestra con MathJax.</div>`, null, `<button class="p" id="xGo">Exportar</button>`);
   const d = o.querySelector('.dlg');
   d.querySelector('#xGo').onclick = () => {
     let qs = sets[d.querySelector('#xScope').value].slice(); const f = d.querySelector('#xFmt').value, title = d.querySelector('#xTitle').value || 'Banco de preguntas', base = title.replace(/[^\wáéíóúñÁÉÍÓÚÑ\-]+/g, '_');
     if (!qs.length) return toast('No hay preguntas para exportar');
     if (d.querySelector('#xGroup').checked) qs.sort((a, b) => String(a.code).localeCompare(String(b.code), 'es', { numeric: true }));
-    const opt = { title, answers: d.querySelector('#xAns').value, meta: d.querySelector('#xMeta').checked, group: d.querySelector('#xGroup').checked };
+    const opt = { title, answers: d.querySelector('#xAns').value, meta: d.querySelector('#xMeta').checked, group: d.querySelector('#xGroup').checked, exp: d.querySelector('#xExp').checked };
     if (f === 'docx') IO.download(base + '.docx', IO.bankDocx(qs, M, opt));
     else if (f === 'print') IO.printHTML(qs, M, opt);
     else if (f === 'csv') IO.download(base + '.csv', IO.toCSV(qs, M), 'text/csv;charset=utf-8');

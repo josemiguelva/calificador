@@ -47,6 +47,7 @@ const _cj_ALT_RE = /^\s*[\(\[]?\s*([A-Ja-j])\s*(?:[\)\]]|\.(?=\s)|:(?=\s)|-(?=\s
 const _cj_BUL_RE = /^\s*[•▪◦●○■□➢►▶✓✔\-–]\s+(.*)$/;
 const _cj_NUM_RE = /^\s*(?:(?:pregunta|preg\.?|ítem|item)\s*)?(?:n[°º.o]\s*)?(?:\(\s*(\d{1,4})\s*\)|(\d{1,4})\s*(?:[\)\.:\-–]|(?=\s+[¿¡A-ZÁÉÍÓÚÑ"“]))|([IVXLC]{1,6})\s*[\)\.\-–](?=\s))\s*(.*)$/i;
 const _cj_ANS_RE = /^\s*(?:RC|R\s*\/\s*C|R\.\s*C\.|Rta|Rpta|Resp(?:uesta)?s?(?:\s+correctas?)?|Clave|Correctas?|ANSWER|Answer|Key)\s*[:=.\-–]?\s*([A-J](?:\s*(?:,|;|y|&|\/|\s)\s*[A-J])*)\s*\.?\s*$/i;
+const _cj_EXP_RE = /^\s*(?:EXP|Explicaci[oó]n|Justificaci[oó]n|Retroalimentaci[oó]n|Feedback)\s*[:.=\-–]\s*(.*)$/i;
 const _cj_KEYHDR_RE = /^\s*(?:clave(?:s)?(?:\s+de\s+respuestas)?|respuestas|hoja de respuestas|answer key|answers)\s*:?\s*$/i;
 const _cj_PAIR_RE = /(\d{1,4})\s*[\-.:)=]\s*([A-J](?:\s*[,y&]\s*[A-J])*)\b/gi;
 function _cj_stripMark(t) {
@@ -87,6 +88,10 @@ IO.parseText = (input, opt = {}) => {
       if (k) meta[k] = k === 'dif' ? CJ.difCode(v) : v; else if (fieldMap[k0]) { meta.fields = { ...(meta.fields || {}), [fieldMap[k0]]: v }; }
       blank = true; return;
     }
+    const ex = t.match(_cj_EXP_RE);
+    if (ex && cur) { cur.exp = (cur.exp ? cur.exp + '\n' : '') + ex[1].trim(); cur.expOpen = true; blank = false; return; }
+    if (cur && cur.expOpen && !blank && !t.match(_cj_NUM_RE) && !t.match(_cj_ALT_RE)) { cur.exp += '\n' + t.trim(); return; }
+    if (cur) cur.expOpen = false;
     const a = t.match(_cj_ANS_RE);
     if (a && cur && cur.alts.length) { cur.ans = a[1].toUpperCase().match(/[A-J]/g); blank = false; return; }
     const n = t.match(_cj_NUM_RE);
@@ -128,7 +133,7 @@ IO.parseText = (input, opt = {}) => {
     if (alternatives.length > 5) warn.push(`${alternatives.length} alternativas (la hoja tiene 5)`);
     if (alternatives.length && !corrects.length) warn.push('sin respuesta correcta');
     if (cs.some(L => !q.alts.some(a => a.src === L))) warn.push('la respuesta indicada no existe');
-    out.push({ question: stem, alternatives, corrects, correctAnswer: corrects[0] || null, fixed, srcNum: q.num, ...q.meta, fields: q.meta.fields || {}, _warn: warn });
+    out.push({ question: stem, alternatives, corrects, correctAnswer: corrects[0] || null, fixed, srcNum: q.num, ...q.meta, fields: q.meta.fields || {}, ...(q.exp ? { explicacion: q.exp } : {}), _warn: warn });
   });
   return out.filter(q => q.question || q.alternatives.length);
 };
@@ -143,11 +148,12 @@ IO.parseGIFT = text => {
     const c = blk.match(/^\$CATEGORY:\s*(.+)$/m); if (c) { cat = c[1].trim(); blk = blk.replace(c[0], '').trim(); if (!blk) return; }
     const m = blk.match(/^(?:::(.*?)::)?([\s\S]*?)(?<!\\)\{([\s\S]*)(?<!\\)\}([\s\S]*)$/); if (!m) return;
     const stem = IO.fromHTML(html(unesc((m[2] + ' ' + (m[4] || '')).trim())));
-    const body = m[3], alts = []; const re = /(?<!\\)([=~])(%-?\d+(?:\.\d+)?%)?((?:\\.|[^=~#])*)(?:#((?:\\.|[^=~])*))?/g; let a;
+    let body = m[3], gfb = ''; const gi = body.search(/(?<!\\)####/); if (gi >= 0) { gfb = IO.fromHTML(html(unesc(body.slice(gi + 4)))); body = body.slice(0, gi); }
+    const alts = []; const re = /(?<!\\)([=~])(%-?\d+(?:\.\d+)?%)?((?:\\.|[^=~#])*)(?:#((?:\\.|[^=~])*))?/g; let a;
     while ((a = re.exec(body))) { const w = a[2] ? parseFloat(a[2].slice(1)) : (a[1] === '=' ? 100 : 0); const t = IO.fromHTML(html(unesc(a[3]))); if (t) alts.push({ t, c: a[1] === '=' || w > 0 }); }
     if (!alts.length) return;
     const parts = cat.replace(/^\$\w+\$\/?/, '').split('/').filter(x => x && x !== 'top');
-    out.push({ question: stem, alternatives: alts.map((x, i) => ({ letter: CJ.LET[i], text: x.t })), corrects: alts.map((x, i) => x.c ? CJ.LET[i] : null).filter(Boolean), tema: parts[parts.length - 1], banco: parts.length > 1 ? parts[0] : undefined, code: m[1] || undefined });
+    out.push({ question: stem, alternatives: alts.map((x, i) => ({ letter: CJ.LET[i], text: x.t })), corrects: alts.map((x, i) => x.c ? CJ.LET[i] : null).filter(Boolean), tema: parts[parts.length - 1], banco: parts.length > 1 ? parts[0] : undefined, code: m[1] || undefined, ...(gfb ? { explicacion: gfb } : {}) });
   });
   return out;
 };
@@ -170,7 +176,8 @@ IO.parseMoodle = text => {
     const stem = IO.fromHTML(q.querySelector('questiontext text')?.textContent);
     const ans = [...q.querySelectorAll(':scope > answer')].map(a => ({ t: IO.fromHTML(a.querySelector('text')?.textContent), f: parseFloat(a.getAttribute('fraction') || '0') }));
     const parts = cat.replace(/^\$\w+\$\/?/, '').split('/').filter(x => x && x !== 'top');
-    out.push({ question: stem, alternatives: ans.map((a, i) => ({ letter: CJ.LET[i], text: a.t })), corrects: ans.map((a, i) => a.f > 0 ? CJ.LET[i] : null).filter(Boolean),
+    const gf = IO.fromHTML(q.querySelector(':scope > generalfeedback text')?.textContent);
+    out.push({ question: stem, ...(gf ? { explicacion: gf } : {}), alternatives: ans.map((a, i) => ({ letter: CJ.LET[i], text: a.t })), corrects: ans.map((a, i) => a.f > 0 ? CJ.LET[i] : null).filter(Boolean),
       tema: parts[parts.length - 1], banco: parts.length > 1 ? parts[0] : undefined, code: q.querySelector('name text')?.textContent?.trim() || undefined, _warn: /\[imagen\]/.test(stem) ? ['tenía una imagen (no se importa)'] : [] });
   });
   return out;
@@ -217,7 +224,7 @@ IO.fromTable = (rows, fields = []) => {
   const ix = re => H.findIndex(h => re.test(h));
   const iQ = ix(/^(pregunta|enunciado|question|texto)$/), iRC = ix(/^(rc|r c|respuesta|respuestas|respuesta correcta|respuesta_correcta|correcta|correctas|answer|clave)$/);
   const iAlt = CJ.LET.split('').map(L => ix(new RegExp(`^(${L.toLowerCase()}|opcion ${L.toLowerCase()}|alternativa ${L.toLowerCase()}|option ${L.toLowerCase()}|opcion_${L.toLowerCase()})$`)));
-  const m = { code: ix(/^(codigo|code)$/), id: ix(/^id$/), curso: ix(/^(curso|asignatura)$/), area: ix(/^area$/), tema: ix(/^tema$/), banco: ix(/^(banco|coleccion)$/), dif: ix(/^dificultad$/), estado: ix(/^estado$/), fixed: ix(/^fija$/) };
+  const m = { code: ix(/^(codigo|code)$/), id: ix(/^id$/), curso: ix(/^(curso|asignatura)$/), area: ix(/^area$/), tema: ix(/^tema$/), banco: ix(/^(banco|coleccion)$/), dif: ix(/^dificultad$/), estado: ix(/^estado$/), fixed: ix(/^fija$/), exp: ix(/^(explicacion|explicacion de la correcta|retroalimentacion|feedback|justificacion)$/), notas: ix(/^(notas|notas privadas)$/) };
   const fx = fields.map(f => [f.key, ix(new RegExp('^' + N(f.label) + '$'))]).filter(x => x[1] >= 0);
   return rows.slice(1).map(r => {
     const g = i => i >= 0 ? String(r[i] ?? '').trim() : '';
@@ -226,6 +233,7 @@ IO.fromTable = (rows, fields = []) => {
     const corrects = alts.filter(a => rc.includes(a.src)).map(a => a.letter);
     const q = { question: g(iQ), alternatives: alts.map(({ letter, text }) => ({ letter, text })), corrects, fields: Object.fromEntries(fx.map(([k, i]) => [k, g(i)]).filter(x => x[1])), _warn: [] };
     ['code', 'curso', 'area', 'tema', 'banco'].forEach(k => { if (g(m[k])) q[k] = g(m[k]); });
+    if (g(m.exp)) q.explicacion = g(m.exp); if (g(m.notas)) q.notas = g(m.notas);
     if (g(m.id)) q.id = g(m.id); if (g(m.dif)) q.dif = CJ.difCode(g(m.dif)); if (g(m.fixed)) q.fixed = /^(si|sí|x|1|true)$/i.test(g(m.fixed));
     if (g(m.estado)) { const e = CJ.deacc(g(m.estado)).toLowerCase(); q.estado = /revis/.test(e) ? 'revisar' : /borr/.test(e) ? 'borrador' : /retir/.test(e) ? 'retirada' : 'lista'; }
     if (!corrects.length) q._warn.push('sin respuesta correcta');
@@ -348,8 +356,8 @@ IO.toJSON = (qs, meta) => JSON.stringify({ type: 'calificador/banco', version: 2
 IO.toCSV = (qs, meta) => {
   const L = CJ.LET.slice(0, Math.max(5, ...qs.map(q => q.alternatives.length))).split('');
   const cell = v => { const s = String(v ?? ''); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = [['Codigo', 'Curso', 'Area', 'Tema', 'Banco', 'Dificultad', 'Estado', 'Fija', ...meta.fields.map(f => f.label), 'Pregunta', ...L, 'RC', 'ID']];
-  qs.forEach(q => rows.push([q.code || '', q.curso || '', q.area || '', q.tema || '', q.banco || '', CJ.DIF[q.dif] || '', CJ.ESTADOS[q.estado] || '', q.fixed ? 'sí' : '', ...meta.fields.map(f => (q.fields || {})[f.key] || ''), q.question, ...L.map(x => (q.alternatives.find(a => a.letter === x) || {}).text || ''), (q.corrects || []).join(','), q.id]));
+  const rows = [['Codigo', 'Curso', 'Area', 'Tema', 'Banco', 'Dificultad', 'Estado', 'Fija', ...meta.fields.map(f => f.label), 'Pregunta', ...L, 'RC', 'Explicacion', 'Notas', 'ID']];
+  qs.forEach(q => rows.push([q.code || '', q.curso || '', q.area || '', q.tema || '', q.banco || '', CJ.DIF[q.dif] || '', CJ.ESTADOS[q.estado] || '', q.fixed ? 'sí' : '', ...meta.fields.map(f => (q.fields || {})[f.key] || ''), q.question, ...L.map(x => (q.alternatives.find(a => a.letter === x) || {}).text || ''), (q.corrects || []).join(','), q.explicacion || '', q.notas || '', q.id]));
   return '﻿' + rows.map(r => r.map(cell).join(';')).join('\r\n');
 };
 IO.toMoodleHTML = s => CJ.splitMath(s).map((p, i) => i % 2 ? (p.startsWith('$$') ? '\\[' + _cj_xesc(p.slice(2, -2)) + '\\]' : '\\(' + _cj_xesc(p.slice(1, -1)) + '\\)') : _cj_xesc(p).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])/g, '<i>$1</i>').replace(/_\{([^}]*)\}/g, '<sub>$1</sub>').replace(/\^\{([^}]*)\}/g, '<sup>$1</sup>').replace(/\n/g, '<br>')).join('');
@@ -362,6 +370,7 @@ IO.toMoodle = (qs, meta) => {
     x += `  <question type="multichoice">\n    <name><text>${_cj_xesc(q.code || CJ.plain(q.question).slice(0, 60))}</text></name>\n    <questiontext format="html"><text><![CDATA[${IO.toMoodleHTML(q.question)}]]></text></questiontext>\n`;
     x += `    <defaultgrade>1</defaultgrade><penalty>0</penalty><hidden>0</hidden><single>${n > 1 ? 'false' : 'true'}</single><shuffleanswers>1</shuffleanswers><answernumbering>ABCD</answernumbering>\n`;
     q.alternatives.forEach(a => { const f = cs.includes(a.letter) ? (n > 1 ? +(100 / n).toFixed(5) : 100) : 0; x += `    <answer fraction="${f}" format="html"><text><![CDATA[${IO.toMoodleHTML(a.text)}]]></text></answer>\n`; });
+    if (q.explicacion) x += `    <generalfeedback format="html"><text><![CDATA[${IO.toMoodleHTML(q.explicacion)}]]></text></generalfeedback>\n`;
     x += `  </question>\n`;
   });
   return x + '</quiz>\n';
@@ -373,12 +382,12 @@ IO.toGIFT = (qs, meta) => {
     const cat = `$course$/top/${CJ.cursoName(meta, q.curso) || 'Sin curso'}/${q.tema || 'Sin tema'}`;
     if (cat !== lastCat) { out += `$CATEGORY: ${cat}\n\n`; lastCat = cat; }
     const n = (q.corrects || []).length;
-    out += `::${(q.code || q.id).replace(/[:]/g, '-')}:: [html]${g(q.question)} {\n` + q.alternatives.map(a => (q.corrects || []).includes(a.letter) ? (n > 1 ? `~%${+(100 / n).toFixed(5)}%` : '=') + g(a.text) : (n > 1 ? `~%-100%${g(a.text)}` : `~${g(a.text)}`)).join('\n') + '\n}\n\n';
+    out += `::${(q.code || q.id).replace(/[:]/g, '-')}:: [html]${g(q.question)} {\n` + q.alternatives.map(a => (q.corrects || []).includes(a.letter) ? (n > 1 ? `~%${+(100 / n).toFixed(5)}%` : '=') + g(a.text) : (n > 1 ? `~%-100%${g(a.text)}` : `~${g(a.text)}`)).join('\n') + (q.explicacion ? `\n####${g(q.explicacion)}` : '') + '\n}\n\n';
   });
   return out;
 };
 IO.toAiken = qs => qs.filter(q => q.alternatives.length >= 2 && (q.corrects || []).length).map(q => CJ.plain(q.question).replace(/\n/g, ' ') + '\n' + q.alternatives.map(a => `${a.letter}. ${CJ.plain(a.text).replace(/\n/g, ' ')}`).join('\n') + `\nANSWER: ${q.corrects[0]}`).join('\n\n') + '\n';
-IO.toText = qs => qs.map((q, i) => `${i + 1}) ${q.question}${q.fixed ? ' [FIJA]' : ''}\n` + q.alternatives.map(a => `${a.letter}) ${a.text}`).join('\n') + `\nRC: ${(q.corrects || []).join(', ')}`).join('\n\n') + '\n';
+IO.toText = qs => qs.map((q, i) => `${i + 1}) ${q.question}${q.fixed ? ' [FIJA]' : ''}\n` + q.alternatives.map(a => `${a.letter}) ${a.text}`).join('\n') + `\nRC: ${(q.corrects || []).join(', ')}` + (q.explicacion ? `\nEXP: ${q.explicacion}` : '')).join('\n\n') + '\n';
 
 /* ---------------- Word (.docx) con ecuaciones editables ---------------- */
 IO.texToOmml = tex => {
@@ -434,7 +443,8 @@ IO.bankDocx = (qs, meta, opt = {}) => {
     if (opt.group && t !== lastT) { B.push({ h: t || 'Sin clasificar', lvl: 2 }); lastT = t; }
     if (opt.meta !== false) B.push({ p: [q.code, q.tema, CJ.DIF[q.dif], q.fixed ? '📌 fija' : ''].filter(Boolean).join(' · '), sz: 16, color: '808080', after: 0, keep: true });
     B.push({ p: `**${i + 1}.** ${q.question}`, keep: true, after: 40 });
-    q.alternatives.forEach((a, k) => { const c = (q.corrects || []).includes(a.letter) && opt.answers === 'mark'; B.push({ p: `${c ? '**' : ''}${a.letter})${c ? '**' : ''} ${a.text}${c ? '   ✓' : ''}`, ind: 360, after: k === q.alternatives.length - 1 ? 160 : 20, keep: k < q.alternatives.length - 1 }); });
+    q.alternatives.forEach((a, k) => { const c = (q.corrects || []).includes(a.letter) && opt.answers === 'mark'; const last = k === q.alternatives.length - 1; B.push({ p: `${c ? '**' : ''}${a.letter})${c ? '**' : ''} ${a.text}${c ? '   ✓' : ''}`, ind: 360, after: last && !(opt.exp && q.explicacion) ? 160 : 20, keep: !last || (opt.exp && q.explicacion) }); });
+    if (opt.exp && q.explicacion) B.push({ p: `*Explicación:* ${q.explicacion}`, ind: 360, sz: 19, color: '1F4E79', after: 160 });
   });
   if (opt.answers === 'key') { B.push({ pb: true }, { h: 'Clave de respuestas', lvl: 1 }); for (let i = 0; i < qs.length; i += 10) B.push({ p: qs.slice(i, i + 10).map((q, k) => `${i + k + 1}-${(q.corrects || []).join(',') || '?'}`).join('    ') }); }
   return IO.docx(B);
@@ -446,7 +456,7 @@ IO.printHTML = (qs, meta, opt = {}) => {
   w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${CJ.esc(opt.title || 'Banco de preguntas')}</title><link rel="stylesheet" href="${base}katex/katex.min.css">
   <style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;margin:18mm;color:#111} h1{font-size:16pt;color:#1F4E79;margin:0 0 4px} .m{color:#777;font-size:8.5pt} .q{break-inside:avoid;margin:0 0 10px} .s{margin:2px 0 3px} .a{margin:1px 0 1px 18px} .ok{font-weight:700} .ok:after{content:"  ✓"} h2{font-size:12.5pt;color:#1F4E79;margin:14px 0 6px} @page{size:letter;margin:14mm}</style></head><body>
   <h1>${CJ.esc(opt.title || 'Banco de preguntas')}</h1><div class="m">${qs.length} preguntas · ${new Date().toLocaleDateString('es-CO')} · Calificador (desarrollado por JMV)</div>
-  ${qs.map((q, i) => `<div class="q">${opt.meta !== false ? `<div class="m">${CJ.esc([q.code, q.tema, CJ.DIF[q.dif]].filter(Boolean).join(' · '))}</div>` : ''}<div class="s"><b>${i + 1}.</b> ${CJ.rich(q.question)}</div>${q.alternatives.map(a => `<div class="a ${opt.answers === 'mark' && (q.corrects || []).includes(a.letter) ? 'ok' : ''}">${a.letter}) ${CJ.rich(a.text)}</div>`).join('')}</div>`).join('')}
+  ${qs.map((q, i) => `<div class="q">${opt.meta !== false ? `<div class="m">${CJ.esc([q.code, q.tema, CJ.DIF[q.dif]].filter(Boolean).join(' · '))}</div>` : ''}<div class="s"><b>${i + 1}.</b> ${CJ.rich(q.question)}</div>${q.alternatives.map(a => `<div class="a ${opt.answers === 'mark' && (q.corrects || []).includes(a.letter) ? 'ok' : ''}">${a.letter}) ${CJ.rich(a.text)}</div>`).join('')}${opt.exp && q.explicacion ? `<div class="a" style="color:#1F4E79;font-size:10pt"><i>Explicación:</i> ${CJ.rich(q.explicacion)}</div>` : ''}</div>`).join('')}
   ${opt.answers === 'key' ? `<h2>Clave</h2><div>${qs.map((q, i) => `${i + 1}-${(q.corrects || []).join(',')}`).join(' &nbsp; ')}</div>` : ''}
   <script>document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script></body></html>`);
   w.document.close();

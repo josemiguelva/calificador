@@ -70,6 +70,11 @@ D. 📚 BANCO DE PREGUNTAS (pestaña propia; pensada para el PC)
 - Importar (Ctrl+I, pegar con Ctrl+V o soltar archivos): Word, Excel, CSV, texto, Aiken, GIFT, Moodle XML, JSON.
   Reconoce preguntas con o sin número y alternativas en cualquier formato; muestra una revisión con avisos
   y posibles duplicadas antes de agregar.
+- Explicación de la correcta: campo propio en cada pregunta (en texto: línea "EXP: …" después de "RC:").
+  Sale en Word/PDF, Excel y Moodle (retroalimentación) si lo eliges; nunca en el quiz impreso.
+- Excel de ida y vuelta: exporta a Excel, corrige allí y vuelve a importar; la columna ID reconoce cada
+  pregunta, la revisión muestra qué cambió (enunciado, correcta, explicación…) y la versión anterior queda
+  en el historial.
 - Exportar (Ctrl+E): Word con ecuaciones editables, imprimir/PDF, Excel, JSON, Moodle XML, GIFT, Aiken, texto.
 - En ✏️ Generar eliges: las preguntas marcadas 🛒 en el Banco, por filtros, o una tabla de especificaciones
   (cuántas de cada tema/dificultad). También "📄 Formas a Word".
