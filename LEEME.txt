@@ -61,7 +61,13 @@ D. 📚 BANCO DE PREGUNTAS (pestaña propia; pensada para el PC)
 - Arrastrar preguntas a una carpeta = clasificarlas (con Alt: copiarlas). Clic derecho = todas las opciones.
 - Atajos: ? los muestra todos. N nueva · C/T/R/B/S curso, tema, área, banco, estado · 1/2/3 dificultad ·
   F fijar · E al próximo examen · Ctrl+D duplicar · Supr papelera · Ctrl+Z/Ctrl+Y deshacer/rehacer.
-- Código de cada pregunta: CURSO-TEMA-0001 (p. ej. BBA-ENZ-0032). Cursos, temas, campos propios y códigos en ⚙.
+- Código de cada pregunta: CURSO-TEMA-0001 (p. ej. BBA-ENZ-0032), con el curso y el tema donde nació. El número
+  solo aumenta (nunca se reutiliza) y el código no cambia aunque la compartas o le cambies el tema.
+  ⚙ → Códigos muestra por serie cuántas hay, el último número, las borradas y la lista de eliminadas.
+- Compartir con otros cursos: arrastra la pregunta a otro curso, tecla C, o "También en" en el editor.
+- Imágenes: pega (Ctrl+V), arrastra o 🖼 Imagen en el enunciado, una alternativa o la explicación; clic en la
+  vista previa cambia el tamaño (25/50/75/100 %). Salen en el PDF del quiz, en Word y en Moodle; se sincronizan
+  cifradas. Al vaciar la papelera se borran las que ya nadie usa (las de exámenes existentes se conservan).
 - Texto: **negrita**, *cursiva*, x₂/x² con botones o Ctrl+= / Ctrl+Shift+=, ecuaciones LaTeX entre $…$
   (con química: $\ce{SO4^2-}$). Botón ⚗ convierte H2O→H₂O, SO4 2-→SO₄²⁻, A<=>B→A⇌B, 1x10E-4→1×10⁻⁴… con
   vista previa para aceptar cada cambio.
@@ -107,6 +113,15 @@ Planilla y notas:
 Portal de notas para estudiantes:
  9. 🌐 Portal de notas → "Generar claves" → "⬇ Claves CSV" y envía a cada uno su clave (correo combinado o Memphis).
 10. "🌐 Publicar notas ahora" cada vez que cambien. Los estudiantes entran a .../notas/ con documento + clave.
+
+E2. REVISIÓN CON EL ESTUDIANTE Y ARCHIVAR
+------------------------------------------
+- 📋 Resultados → 👨‍🎓 en la fila del estudiante (o escribe su N.º de lista): ve su hoja (verde bien, rojo mal,
+  azul la correcta), toca una pregunta y aparece el texto de SU forma, lo que marcó, la correcta y cuántos del
+  curso eligieron cada opción. La explicación queda oculta hasta tocar 💡 (o la tecla E). ← → para avanzar.
+- 🗂️ Exámenes → 🗄️ Archivar (o 👥 Cursos → 🗄️ Archivar el curso entero): borra las fotos de las hojas (aquí y en
+  Dropbox) y conserva respuestas, claves, preguntas y notas; sigue en planilla, portal y estadísticas. Descarga
+  el archivo .json, y puedes bajar también Excel (.csv) y una versión para imprimir (.html).
 
 F. RESPALDOS
 ------------

@@ -101,13 +101,21 @@ CJ.cursoCode = (meta, v) => {   // acepta código o nombre; si no existe, lo cre
 };
 CJ.cursoName = (meta, code) => (meta.cursos.find(c => c.code === code) || {}).name || code || '';
 /* código legible CURSO-TEMA-0001 (consecutivo por pareja curso-tema) */
+CJ.isTempCode = c => !c || /^GEN-|-GEN-/.test(c);
 CJ.assignCode = (meta, bank, q, force) => {
   const pre = `${q.curso || 'GEN'}-${q.tema ? CJ.temaCode(meta, q.tema) : 'GEN'}-`;
-  if (!force && q.code && q.code.startsWith(pre)) return false;
-  let max = 0; bank.forEach(b => { if (b !== q && b.code && b.code.startsWith(pre)) { const n = parseInt(b.code.slice(pre.length), 10); if (n > max) max = n; } });
+  if (!force && q.code && (!CJ.isTempCode(q.code) || q.code.startsWith(pre))) return false;   // el código es la identidad: no cambia
+  meta.seq = meta.seq || {};
+  let max = meta.seq[pre] || 0; bank.forEach(b => { if (b !== q && b.code && b.code.startsWith(pre)) { const n = parseInt(b.code.slice(pre.length), 10); if (n > max) max = n; } });
+  (meta.deleted || []).forEach(x => { if (x.code && x.code.startsWith(pre)) { const n = parseInt(x.code.slice(pre.length), 10); if (n > max) max = n; } });
   if (q.code) { q.codes = q.codes || []; if (!q.codes.includes(q.code)) q.codes.push(q.code); }
-  q.code = pre + String(max + 1).padStart(4, '0'); return true;
+  meta.seq[pre] = max + 1; q.code = pre + String(max + 1).padStart(4, '0'); return true;
 };
+/* una pregunta tiene un curso de origen (en su código) y puede compartirse con otros */
+CJ.cursosOf = q => [...new Set([q.curso, ...(q.cursos || [])].filter(Boolean))];
+CJ.inCurso = (q, c) => c === '∅' ? !q.curso && !(q.cursos || []).length : q.curso === c || (q.cursos || []).includes(c);
+CJ.shareCurso = (q, c) => { if (!c) return; if (!q.curso) { q.curso = c; return; } if (q.curso !== c && !(q.cursos || []).includes(c)) q.cursos = [...(q.cursos || []), c]; };
+CJ.unshareCurso = (q, c) => { q.cursos = (q.cursos || []).filter(x => x !== c); if (!q.cursos.length) delete q.cursos; };
 /* normaliza una pregunta al modelo v2 */
 CJ.LET = 'ABCDEFGHIJ';
 CJ.normQ = (q, meta) => {
@@ -120,6 +128,7 @@ CJ.normQ = (q, meta) => {
   const n = { ...q, id: q.id || CJ.uid(), question: String(q.question).trim(), alternatives: al, corrects, correctAnswer: corrects[0] || null, fixed: !!q.fixed,
     estado: q.estado || 'lista', fields: q.fields || {}, tags: q.tags || [], created: q.created || new Date().toISOString() };
   if (meta && n.curso) n.curso = CJ.cursoCode(meta, n.curso);
+  if (meta && n.cursos) { n.cursos = [...new Set((Array.isArray(n.cursos) ? n.cursos : String(n.cursos).split(/[,;\s]+/)).map(c => CJ.cursoCode(meta, c)).filter(c => c && c !== n.curso))]; if (!n.cursos.length) delete n.cursos; }
   if (n.dif) n.dif = CJ.difCode(n.dif);
   ['area', 'tema', 'banco'].forEach(k => { if (n[k] != null) n[k] = String(n[k]).trim(); if (!n[k]) delete n[k]; });
   return n;
@@ -142,6 +151,53 @@ CJ.migrateBank = async () => {
 CJ.usable = q => !q.trash && q.estado !== 'retirada' && q.estado !== 'borrador';
 CJ.cart = { get: () => { try { return JSON.parse(localStorage.getItem('cal_cart') || '[]'); } catch (e) { return []; } }, set: a => { localStorage.setItem('cal_cart', JSON.stringify([...new Set(a)])); if (CJ.bc) CJ.bc.postMessage({ t: 'cart' }); } };
 
+/* ---------------- imágenes de las preguntas ----------------
+   Marcado: ![w50](img:ID) (w25, w50, w75, w100 = % del ancho). La imagen se guarda aparte (cifrada en Dropbox). */
+CJ.IMG_RE = /!\[(w\d{2,3})?\]\(img:([\w-]+)\)/g;
+CJ.imgURL = {};
+CJ.imgIds = t => [...String(t || '').matchAll(CJ.IMG_RE)].map(m => m[2]);
+CJ.qImgIds = q => [...new Set([q.question, ...(q.alternatives || []).map(a => a.text), q.explicacion].flatMap(CJ.imgIds))];
+const _cj_sniff = u8 => u8[0] === 0x89 ? 'image/png' : u8[0] === 0xFF ? 'image/jpeg' : u8[8] === 0x57 && u8[9] === 0x45 ? 'image/webp' : u8[0] === 0x47 ? 'image/gif' : 'image/png';
+CJ.imgBlob = async id => {
+  let b = await DB.get('blobs', 'qimg:' + id); if (b) return b;
+  try { if (window.top !== window && typeof window.top.fetchQImg === 'function') { b = await window.top.fetchQImg(id); if (b) return b; } } catch (e) {}
+  if (typeof fetchQImg === 'function') return fetchQImg(id);
+  if (!CJ.bc) return null;
+  return new Promise(res => {   // otra pestaña con el Calificador abierto la trae de Dropbox
+    const h = ev => { if (ev.data && ev.data.t === 'img' && ev.data.id === id) { CJ.bc.removeEventListener('message', h); DB.get('blobs', 'qimg:' + id).then(res); } };
+    CJ.bc.addEventListener('message', h); CJ.bc.postMessage({ t: 'needimg', id }); setTimeout(() => { CJ.bc.removeEventListener('message', h); res(null); }, 8000);
+  });
+};
+CJ.loadImgs = async ids => { for (const id of ids) { if (CJ.imgURL[id]) continue; const b = await CJ.imgBlob(id); if (b) CJ.imgURL[id] = URL.createObjectURL(b); } };
+CJ.hydrate = async root => {
+  const ims = [...root.querySelectorAll('img[data-img]')].filter(i => !i.getAttribute('src'));
+  if (!ims.length) return; await CJ.loadImgs([...new Set(ims.map(i => i.dataset.img))]);
+  ims.forEach(i => { if (CJ.imgURL[i.dataset.img]) i.src = CJ.imgURL[i.dataset.img]; else i.alt = '[imagen no disponible]'; });
+  await Promise.all(ims.map(i => i.decode ? i.decode().catch(() => {}) : 0));
+};
+CJ.saveImage = async file => {   // reduce, guarda y deja en cola para subir; devuelve el ID
+  const bmp = await createImageBitmap(file), sc = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * sc); cv.height = Math.round(bmp.height * sc);
+  const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+  let blob = await new Promise(r => cv.toBlob(r, 'image/webp', 0.86)); if (!blob || blob.type !== 'image/webp') blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
+  const id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  await DB.putRaw('blobs', blob, 'qimg:' + id); CJ.imgURL[id] = URL.createObjectURL(blob);
+  const q = (await DB.get('meta', 'qimgq')) || []; q.push(id); await DB.putRaw('meta', q, 'qimgq'); CJ.changed();
+  return id;
+};
+CJ.blobType = u8 => _cj_sniff(u8);
+/* borra las imágenes que ya no usa ninguna pregunta del banco ni ningún examen */
+CJ.gcImages = async () => {
+  const keys = (await DB.keys('blobs')).filter(k => String(k).startsWith('qimg:')); if (!keys.length) return 0;
+  const used = new Set(); (await DB.all('bank')).forEach(q => CJ.qImgIds(q).forEach(i => used.add(i)));
+  (await DB.all('exams')).forEach(e => CJ.imgIds(JSON.stringify(e.pkg.questions || {})).forEach(i => used.add(i)));
+  const dead = keys.filter(k => !used.has(k.slice(5)));
+  if (!dead.length) return 0;
+  for (const k of dead) await DB.delRaw('blobs', k);
+  const dq = (await DB.get('meta', 'delq')) || []; dead.forEach(k => dq.push('imagenes/' + k.slice(5) + '.enc')); await DB.putRaw('meta', dq, 'delq'); CJ.changed();
+  return dead.length;
+};
+
 /* ---------------- texto enriquecido ----------------
    **negrita**  *cursiva*  _{subíndice}  ^{superíndice}  $ecuación LaTeX$ (con \ce{} de química)  $$ecuación en bloque$$ */
 const _cj_SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '−': '₋', '=': '₌', '(': '₍', ')': '₎' };
@@ -156,6 +212,7 @@ CJ.tex = (tex, display) => {
   if (_cj_kcache.size > 3000) _cj_kcache.clear(); _cj_kcache.set(k, h); return h;
 };
 CJ.inline = t => CJ.esc(t)
+  .replace(CJ.IMG_RE, (m, w, id) => `<img class="qimg" data-img="${id}" ${CJ.imgURL[id] ? `src="${CJ.imgURL[id]}"` : ''} style="width:${w ? w.slice(1) : 50}%;max-width:100%;display:block;margin:3px 0" alt="">`)
   .replace(/\\\$/g, '$')
   .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
   .replace(/(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])/g, '<i>$1</i>')
@@ -165,7 +222,7 @@ CJ.rich = s => CJ.splitMath(s).map((p, i) => i % 2 ? (p.startsWith('$$') ? CJ.te
 /* texto plano legible (listas, CSV, Aiken) */
 CJ.texPlain = t => { let x = t, prev; do { prev = x; x = x.replace(/\\ce\{([^{}]*)\}/g, '$1').replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1)/($2)').replace(/\{([^{}]*)\}_\{([^{}]*)\}/g, (m, a, b) => a + (CJ.toSub(b) || '_' + b)).replace(/_\{([^{}]*)\}/g, (m, b) => CJ.toSub(b) || '_' + b).replace(/\^\{([^{}]*)\}/g, (m, b) => CJ.toSup(b) || '^' + b).replace(/(?<!\\frac)(?<!\})\{([^{}]*)\}(?!\{)/g, '$1'); } while (x !== prev); return x; };
 CJ.plain = s => CJ.splitMath(s).map((p, i) => i % 2 ? CJ.sciConvert(CJ.texPlain(p.replace(/^\$+|\$+$/g, '')).replace(/\\([a-zA-Z]+)/g, (m, w) => ({ alpha: 'α', beta: 'β', gamma: 'γ', Delta: 'Δ', delta: 'δ', mu: 'µ', pm: '±', times: '×', cdot: '·', to: '→', rightarrow: '→', rightleftharpoons: '⇌', leq: '≤', geq: '≥', infty: '∞', circ: '°' }[w] || m)).replace(/[{}]/g, '')) : p
-  .replace(/\*\*(.+?)\*\*/g, '$1').replace(/_\{([^}]*)\}/g, (m, x) => CJ.toSub(x) || '_' + x).replace(/\^\{([^}]*)\}/g, (m, x) => CJ.toSup(x) || '^' + x)).join('');
+  .replace(CJ.IMG_RE, '[imagen]').replace(/\*\*(.+?)\*\*/g, '$1').replace(/_\{([^}]*)\}/g, (m, x) => CJ.toSub(x) || '_' + x).replace(/\^\{([^}]*)\}/g, (m, x) => CJ.toSup(x) || '^' + x)).join('');
 
 /* ---------------- conversor de notación química y científica ----------------
    Devuelve una lista de cambios propuestos (para revisar y aceptar) sin tocar lo que está entre $…$ */

@@ -84,7 +84,9 @@
   .qitem { font-size: var(--fs); line-height:1.3; padding-bottom:4pt; margin-bottom:4pt; border-bottom:1px solid #000;
     break-inside: avoid-column; -webkit-column-break-inside: avoid; }
   .qitem .stem { margin-bottom:1pt; }
-  .qitem .opt { padding-left:0.6em; text-indent:-0.6em; }
+  .qitem .opt { padding-left:0.6em; text-indent:-0.6em; break-inside:avoid; -webkit-column-break-inside:avoid; }
+  .fluid .qitem { break-inside:auto; -webkit-column-break-inside:auto; orphans:2; widows:2; }
+  .qitem img.qimg { break-inside:avoid; }
   .full-wrap { height: calc(11in - 2cm - 23pt); display:flex; align-items:center; justify-content:center; }
   .full-wrap img { max-width:100%; max-height:100%; object-fit:contain; }
   .blank-page .note { color:#bbb; font-size:9pt; text-align:center; margin-top:45%; }
@@ -189,6 +191,7 @@
     </div>
     <div class="row">
       <label class="chk"><input type="checkbox" id="gapsChk" checked> Repartir alternativas en todas las letras de la hoja (con huecos, p. ej. B y D)</label>
+      <label class="chk"><input type="checkbox" id="flowChk" checked> Texto fluido: una pregunta puede seguir en la otra columna (aprovecha mejor el espacio y permite letra más grande)</label>
       <label class="chk"><input type="checkbox" id="duplexChk" checked> Doble cara: si una forma ocupa 3, 5… páginas, añadir página en blanco</label>
     </div>
     <div class="row">
@@ -290,7 +293,7 @@ async function saveBank(q) { if (q) await DB.put('bank', q); }
 async function loadBank() { BANKMETA = await CJ.getBankMeta(); bank = (await DB.all('bank')).filter(CJ.usable); }
 let BANKMETA = null;
 const CFG_FIELDS = ['tituloInput','fechaInput','numForms','qPerForm','versionCodes','fsMax','fsMin','sheetPlacement','profileSel'];
-const CFG_CHECKS = ['gapsChk','duplexChk'];
+const CFG_CHECKS = ['gapsChk','duplexChk','flowChk'];
 function saveCfg() {
   const c = {}; CFG_FIELDS.forEach(f => c[f] = $(f).value); CFG_CHECKS.forEach(f => c[f] = $(f).checked);
   try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {}
@@ -482,7 +485,7 @@ function bankStatsText() {
 }
 function fillFilters() {
   Object.entries(FSEL).forEach(([k, id]) => {
-    const sel = $(id), cur = sel.value, vals = [...new Set(bank.map(q => q[k]).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'es'));
+    const sel = $(id), cur = sel.value, vals = [...new Set(bank.flatMap(q => k === 'curso' ? CJ.cursosOf(q) : [q[k]]).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'es'));
     sel.innerHTML = `<option value="">${FLBL[k]}: todos</option>` + vals.map(v => `<option value="${esc(v)}">${esc(valName(k, v))}</option>`).join('') + (bank.some(q => !q[k]) ? `<option value="∅">${FLBL[k]}: sin asignar</option>` : '');
     sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
   });
@@ -491,9 +494,10 @@ function fillFilters() {
 function matchesFilter(q) {
   const f = CJ.deacc($('bankFilter').value.trim()).toLowerCase();
   if (f && !CJ.deacc([q.code, CJ.plain(q.question), ...q.alternatives.map(a => CJ.plain(a.text)), q.tema, q.area, q.banco].join(' ')).toLowerCase().includes(f)) return false;
-  return Object.entries(FSEL).every(([k, id]) => { const v = $(id).value; return !v || (v === '∅' ? !q[k] : q[k] === v); });
+  return Object.entries(FSEL).every(([k, id]) => { const v = $(id).value; return !v || (k === 'curso' ? CJ.inCurso(q, v) : v === '∅' ? !q[k] : q[k] === v); });
 }
-const specMatch = (r, q) => (!r.f || (r.v === '∅' ? !q[r.f] : q[r.f] === r.v)) && (!r.f2 || (r.v2 === '∅' ? !q[r.f2] : q[r.f2] === r.v2));
+const fMatch = (f, v, q) => !f || !v || (f === 'curso' ? CJ.inCurso(q, v) : v === '∅' ? !q[f] : q[f] === v);
+const specMatch = (r, q) => fMatch(r.f, r.v, q) && fMatch(r.f2, r.v2, q);
 function poolBank() {
   const m = srcMode();
   if (m === 'cart') { const c = new Set(CJ.cart.get()); return bank.filter(q => c.has(q.id)); }
@@ -502,7 +506,7 @@ function poolBank() {
 }
 function updatePoolInfo() { $('fCount').textContent = `${bank.filter(matchesFilter).length} de ${bank.length}`; $('nCartG').textContent = CJ.cart.get().length; }
 function renderSpec() {
-  const opt = (k, cur) => `<option value="">—</option>` + [...new Set(bank.map(q => q[k]).filter(Boolean))].sort().map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(valName(k, v))}</option>`).join('') + `<option value="∅" ${cur === '∅' ? 'selected' : ''}>(sin asignar)</option>`;
+  const opt = (k, cur) => `<option value="">—</option>` + [...new Set(bank.flatMap(q => k === 'curso' ? CJ.cursosOf(q) : [q[k]]).filter(Boolean))].sort().map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(valName(k, v))}</option>`).join('') + `<option value="∅" ${cur === '∅' ? 'selected' : ''}>(sin asignar)</option>`;
   const fsel = (cur, d) => `<select data-${d}>${Object.entries(SPEC_FIELDS).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   $('specT').innerHTML = `<tr><td class="hint">Cantidad</td><td class="hint">Campo</td><td class="hint">Valor</td><td class="hint">y además (opcional)</td><td class="hint">Disponibles</td><td></td></tr>` + SPEC.map((r, i) => `<tr data-r="${i}">
     <td><input type="number" min="0" value="${r.n}" data-n style="width:60px;min-width:0"></td><td>${fsel(r.f, 'f')}</td><td><select data-v>${opt(r.f, r.v)}</select></td>
@@ -542,6 +546,7 @@ function renderBank() {
         ${q.alternatives.map(a => `<span class="alt ${(q.corrects || []).includes(a.letter) ? 'ok' : ''}">${a.letter}) ${rich(a.text)}</span>`).join('')}</div>
       <div class="tools"><label class="pin"><input type="checkbox" data-pin="${q.id}" ${q.fixed ? 'checked' : ''}> 📌 en todas</label></div></div>`;
   }).join('') + (P.length > 300 ? `<div class="bq" style="display:block;color:#888;text-align:center">… y ${P.length - 300} más</div>` : '');
+  CJ.hydrate(list);
 }
 $('bankList').addEventListener('change', async e => { if (e.target.dataset.pin) { const q = bank.find(x => x.id === e.target.dataset.pin); if (q) { q.fixed = e.target.checked; await saveBank(q); renderBank(); } } });
 $('bankFilter').addEventListener('input', renderBank);
@@ -882,9 +887,11 @@ async function paginate(container, items, fs, form, sheetFirstFull, fullHTML) {
     const p = makePage('quiz-page');
     p.style.setProperty('--fs', fs.toFixed(2) + 'pt');
     p.innerHTML = '<div class="ph-slot"></div><div class="qflow"></div>';
+    if ($('flowChk').checked) p.classList.add('fluid');
     container.appendChild(p);
     const flow = p.querySelector('.qflow');
     rest.forEach(el => flow.appendChild(el));
+    const ims = flow.querySelectorAll('img.qimg'); if (ims.length) await Promise.all([...ims].map(i => i.decode ? i.decode().catch(() => {}) : 0));
     await nextFrame();
     const fr = flow.getBoundingClientRect();
     let cut = rest.length;
@@ -970,6 +977,7 @@ async function buildKeyPages(out) {
 
 /* ---------- Render completo ---------- */
 async function renderAll() {
+  await CJ.loadImgs([...new Set(forms.flatMap(f => f.questions.flatMap(q => CJ.qImgIds(q))))]);
   const out = $('output'); out.innerHTML = '';
   const st = $('genStatus');
   const lines = [st.dataset.gen || ''];
@@ -1093,7 +1101,7 @@ function buildPackage() {
   forms.forEach(f => f.questions.forEach(q => {
     if (qs[q.id]) return;
     const b = bank.find(x => x.id === q.id);
-    qs[q.id] = b ? { text: b.question, alternatives: b.alternatives, corrects: b.corrects || [b.correctAnswer].filter(Boolean), tags: b.tags || [], fixed: !!b.fixed, code: b.code, ...Object.fromEntries(META.filter(k => b[k]).map(k => [k, b[k]])) }
+    qs[q.id] = b ? { text: b.question, alternatives: b.alternatives, corrects: b.corrects || [b.correctAnswer].filter(Boolean), tags: b.tags || [], fixed: !!b.fixed, code: b.code, cursos: b.cursos, explicacion: b.explicacion, ...Object.fromEntries(META.filter(k => b[k]).map(k => [k, b[k]])) }
                  : { text: q.question, alternatives: q.alternatives.map(a => ({ letter: a.orig || a.letter, text: a.text })), corrects: q.corrects || [q.correctAnswer].filter(Boolean), tags: [] };
   }));
   return {
@@ -1119,7 +1127,7 @@ $('dlPkgBtn').addEventListener('click', () => {
 });
 
 /* ---------- Formas a Word: cada forma con sus letras impresas y ecuaciones editables; clave al final ---------- */
-$('dlDocxBtn').addEventListener('click', () => {
+$('dlDocxBtn').addEventListener('click', async () => {
   const title = $('tituloInput').value.trim() || 'Examen', date = $('fechaInput').value.trim(), Bk = [];
   forms.forEach((f, fi) => {
     if (fi) Bk.push({ pb: true });
@@ -1131,7 +1139,7 @@ $('dlDocxBtn').addEventListener('click', () => {
   });
   Bk.push({ pb: true }, { h: 'Claves', lvl: 1 });
   forms.forEach(f => Bk.push({ p: `**Forma ${f.name}${f.code ? ' (' + f.code + ')' : ''}:** ` + f.questions.map((q, i) => `${i + 1}-${(q.corrects || [q.correctAnswer]).filter(Boolean).join(',')}`).join('  ') }));
-  IO.download(`${fileBase()}_formas.docx`, IO.docx(Bk));
+  IO.download(`${fileBase()}_formas.docx`, await IO.docx(Bk));
 });
 /* ---------- Enviar el examen al calificador (mismo almacenamiento de la app) ---------- */
 const CAL_DEFAULT_CFG = { max: 5, min: 0.1, decimals: 1, pass: 3, scale: 'lineal', multi: 'any', double: 'wrong', penalty: 0, questions: {} };

@@ -224,7 +224,7 @@ IO.fromTable = (rows, fields = []) => {
   const ix = re => H.findIndex(h => re.test(h));
   const iQ = ix(/^(pregunta|enunciado|question|texto)$/), iRC = ix(/^(rc|r c|respuesta|respuestas|respuesta correcta|respuesta_correcta|correcta|correctas|answer|clave)$/);
   const iAlt = CJ.LET.split('').map(L => ix(new RegExp(`^(${L.toLowerCase()}|opcion ${L.toLowerCase()}|alternativa ${L.toLowerCase()}|option ${L.toLowerCase()}|opcion_${L.toLowerCase()})$`)));
-  const m = { code: ix(/^(codigo|code)$/), id: ix(/^id$/), curso: ix(/^(curso|asignatura)$/), area: ix(/^area$/), tema: ix(/^tema$/), banco: ix(/^(banco|coleccion)$/), dif: ix(/^dificultad$/), estado: ix(/^estado$/), fixed: ix(/^fija$/), exp: ix(/^(explicacion|explicacion de la correcta|retroalimentacion|feedback|justificacion)$/), notas: ix(/^(notas|notas privadas)$/) };
+  const m = { code: ix(/^(codigo|code)$/), id: ix(/^id$/), curso: ix(/^(curso|asignatura)$/), area: ix(/^area$/), tema: ix(/^tema$/), banco: ix(/^(banco|coleccion)$/), dif: ix(/^dificultad$/), estado: ix(/^estado$/), fixed: ix(/^fija$/), tambien: ix(/^(tambien en|tambien_en|compartida con|otros cursos)$/), exp: ix(/^(explicacion|explicacion de la correcta|retroalimentacion|feedback|justificacion)$/), notas: ix(/^(notas|notas privadas)$/) };
   const fx = fields.map(f => [f.key, ix(new RegExp('^' + N(f.label) + '$'))]).filter(x => x[1] >= 0);
   return rows.slice(1).map(r => {
     const g = i => i >= 0 ? String(r[i] ?? '').trim() : '';
@@ -233,6 +233,7 @@ IO.fromTable = (rows, fields = []) => {
     const corrects = alts.filter(a => rc.includes(a.src)).map(a => a.letter);
     const q = { question: g(iQ), alternatives: alts.map(({ letter, text }) => ({ letter, text })), corrects, fields: Object.fromEntries(fx.map(([k, i]) => [k, g(i)]).filter(x => x[1])), _warn: [] };
     ['code', 'curso', 'area', 'tema', 'banco'].forEach(k => { if (g(m[k])) q[k] = g(m[k]); });
+    if (g(m.tambien)) q.cursos = g(m.tambien).split(/[,;\s]+/).filter(Boolean);
     if (g(m.exp)) q.explicacion = g(m.exp); if (g(m.notas)) q.notas = g(m.notas);
     if (g(m.id)) q.id = g(m.id); if (g(m.dif)) q.dif = CJ.difCode(g(m.dif)); if (g(m.fixed)) q.fixed = /^(si|sí|x|1|true)$/i.test(g(m.fixed));
     if (g(m.estado)) { const e = CJ.deacc(g(m.estado)).toLowerCase(); q.estado = /revis/.test(e) ? 'revisar' : /borr/.test(e) ? 'borrador' : /retir/.test(e) ? 'retirada' : 'lista'; }
@@ -339,7 +340,7 @@ IO.importFile = async (file, opt) => {
 };
 IO.importText = (text, opt = {}, name = '') => {
   const t = text.trim();
-  if (/^\s*[\[{]/.test(t)) { try { const j = JSON.parse(t); const arr = Array.isArray(j) ? j : j.questions || j.preguntas || []; if (arr.length) return arr.map(q => ({ ...q, _warn: [], _meta: j.meta })); } catch (e) {} }
+  if (/^\s*[\[{]/.test(t)) { try { const j = JSON.parse(t); const arr = Array.isArray(j) ? j : j.questions || j.preguntas || []; if (arr.length) { if (j.images) IO.storeImages(j.images); return arr.map(q => ({ ...q, _warn: [], _meta: j.meta })); } } catch (e) {} }
   if (/<quiz[\s>]/.test(t) || name.endsWith('.xml')) return IO.parseMoodle(t);
   if (/(^|\n)\s*(::[^:]+::)?[^\n{}]*\{\s*[\s\S]*?(^|\s)[=~][\s\S]*?\}/m.test(t) && /(?<!\\)[=~]/.test(t) && (name.endsWith('.gift') || /\$CATEGORY:|::.+::|\{\s*\n?\s*[=~]/.test(t))) { const g = IO.parseGIFT(t); if (g.length) return g; }
   if (name.endsWith('.csv') || name.endsWith('.tsv') || /^(pregunta|enunciado|c[oó]digo|id)[;,\t]/i.test(t)) { const rows = IO.parseCSVText(t); if (rows.length && rows[0].length >= 3) return IO.fromTable(rows, opt.fields); }
@@ -352,24 +353,38 @@ IO.download = (name, data, mime) => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 };
 const _cj_xesc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-IO.toJSON = (qs, meta) => JSON.stringify({ type: 'calificador/banco', version: 2, saved: new Date().toISOString(), meta: meta ? { cursos: meta.cursos, temas: meta.temas, fields: meta.fields } : undefined, questions: qs.map(q => { const { hist, ...r } = q; return r; }) }, null, 1);
+IO.blobB64 = async b => { const u8 = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+IO.toJSON = async (qs, meta) => {
+  const images = {}; for (const id of [...new Set(qs.flatMap(CJ.qImgIds))]) { const b = await CJ.imgBlob(id); if (b) images[id] = await IO.blobB64(b); }
+  return JSON.stringify({ type: 'calificador/banco', version: 2, saved: new Date().toISOString(), meta: meta ? { cursos: meta.cursos, temas: meta.temas, fields: meta.fields } : undefined, questions: qs.map(q => { const { hist, ...r } = q; return r; }), images }, null, 1);
+};
+/* guarda las imágenes que traiga un respaldo JSON */
+IO.storeImages = async images => {
+  let n = 0; const qq = (await DB.get('meta', 'qimgq')) || [];
+  for (const [id, b64] of Object.entries(images || {})) { if (await DB.get('blobs', 'qimg:' + id)) continue; const u8 = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); await DB.putRaw('blobs', new Blob([u8], { type: CJ.blobType(u8) }), 'qimg:' + id); qq.push(id); n++; }
+  if (n) { await DB.putRaw('meta', qq, 'qimgq'); CJ.changed(); } return n;
+};
 IO.toCSV = (qs, meta) => {
   const L = CJ.LET.slice(0, Math.max(5, ...qs.map(q => q.alternatives.length))).split('');
   const cell = v => { const s = String(v ?? ''); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = [['Codigo', 'Curso', 'Area', 'Tema', 'Banco', 'Dificultad', 'Estado', 'Fija', ...meta.fields.map(f => f.label), 'Pregunta', ...L, 'RC', 'Explicacion', 'Notas', 'ID']];
-  qs.forEach(q => rows.push([q.code || '', q.curso || '', q.area || '', q.tema || '', q.banco || '', CJ.DIF[q.dif] || '', CJ.ESTADOS[q.estado] || '', q.fixed ? 'sí' : '', ...meta.fields.map(f => (q.fields || {})[f.key] || ''), q.question, ...L.map(x => (q.alternatives.find(a => a.letter === x) || {}).text || ''), (q.corrects || []).join(','), q.explicacion || '', q.notas || '', q.id]));
+  const rows = [['Codigo', 'Curso', 'Tambien_en', 'Area', 'Tema', 'Banco', 'Dificultad', 'Estado', 'Fija', ...meta.fields.map(f => f.label), 'Pregunta', ...L, 'RC', 'Explicacion', 'Notas', 'ID']];
+  qs.forEach(q => rows.push([q.code || '', q.curso || '', (q.cursos || []).join(','), q.area || '', q.tema || '', q.banco || '', CJ.DIF[q.dif] || '', CJ.ESTADOS[q.estado] || '', q.fixed ? 'sí' : '', ...meta.fields.map(f => (q.fields || {})[f.key] || ''), q.question, ...L.map(x => (q.alternatives.find(a => a.letter === x) || {}).text || ''), (q.corrects || []).join(','), q.explicacion || '', q.notas || '', q.id]));
   return '﻿' + rows.map(r => r.map(cell).join(';')).join('\r\n');
 };
-IO.toMoodleHTML = s => CJ.splitMath(s).map((p, i) => i % 2 ? (p.startsWith('$$') ? '\\[' + _cj_xesc(p.slice(2, -2)) + '\\]' : '\\(' + _cj_xesc(p.slice(1, -1)) + '\\)') : _cj_xesc(p).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])/g, '<i>$1</i>').replace(/_\{([^}]*)\}/g, '<sub>$1</sub>').replace(/\^\{([^}]*)\}/g, '<sup>$1</sup>').replace(/\n/g, '<br>')).join('');
-IO.toMoodle = (qs, meta) => {
+IO.toMoodleHTML = s => CJ.splitMath(s).map((p, i) => i % 2 ? (p.startsWith('$$') ? '\\[' + _cj_xesc(p.slice(2, -2)) + '\\]' : '\\(' + _cj_xesc(p.slice(1, -1)) + '\\)') : _cj_xesc(p).replace(CJ.IMG_RE, (m, w, id) => `<img src="@@PLUGINFILE@@/${id}.png" style="width:${w ? w.slice(1) : 50}%" alt="">`).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])/g, '<i>$1</i>').replace(/_\{([^}]*)\}/g, '<sub>$1</sub>').replace(/\^\{([^}]*)\}/g, '<sup>$1</sup>').replace(/\n/g, '<br>')).join('');
+IO.imgB64png = async id => { const b = await CJ.imgBlob(id); if (!b) return null; const png = await IO.toPNG(b); return { b64: await IO.blobB64(png.blob), w: png.w, h: png.h }; };
+IO.toPNG = async b => { const bmp = await createImageBitmap(b); const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height; cv.getContext('2d').drawImage(bmp, 0, 0); return { blob: await new Promise(r => cv.toBlob(r, 'image/png')), w: bmp.width, h: bmp.height }; };
+IO.toMoodle = async (qs, meta) => {
+  const IM = {}; for (const id of [...new Set(qs.flatMap(CJ.qImgIds))]) { const r = await IO.imgB64png(id); if (r) IM[id] = r; }
+  const files = t => CJ.imgIds(t).filter(id => IM[id]).map(id => `<file name="${id}.png" path="/" encoding="base64">${IM[id].b64}</file>`).join('');
   let x = '<?xml version="1.0" encoding="UTF-8"?>\n<quiz>\n', lastCat = null;
   [...qs].sort((a, b) => ((a.curso || '') + (a.tema || '')).localeCompare((b.curso || '') + (b.tema || ''))).forEach(q => {
     const cat = `$course$/top/${CJ.cursoName(meta, q.curso) || 'Sin curso'}/${q.tema || 'Sin tema'}`;
     if (cat !== lastCat) { x += `  <question type="category"><category><text>${_cj_xesc(cat)}</text></category></question>\n`; lastCat = cat; }
     const cs = q.corrects || [], n = cs.length;
-    x += `  <question type="multichoice">\n    <name><text>${_cj_xesc(q.code || CJ.plain(q.question).slice(0, 60))}</text></name>\n    <questiontext format="html"><text><![CDATA[${IO.toMoodleHTML(q.question)}]]></text></questiontext>\n`;
+    x += `  <question type="multichoice">\n    <name><text>${_cj_xesc(q.code || CJ.plain(q.question).slice(0, 60))}</text></name>\n    <questiontext format="html"><text><![CDATA[${IO.toMoodleHTML(q.question)}]]></text>${files(q.question)}</questiontext>\n`;
     x += `    <defaultgrade>1</defaultgrade><penalty>0</penalty><hidden>0</hidden><single>${n > 1 ? 'false' : 'true'}</single><shuffleanswers>1</shuffleanswers><answernumbering>ABCD</answernumbering>\n`;
-    q.alternatives.forEach(a => { const f = cs.includes(a.letter) ? (n > 1 ? +(100 / n).toFixed(5) : 100) : 0; x += `    <answer fraction="${f}" format="html"><text><![CDATA[${IO.toMoodleHTML(a.text)}]]></text></answer>\n`; });
+    q.alternatives.forEach(a => { const f = cs.includes(a.letter) ? (n > 1 ? +(100 / n).toFixed(5) : 100) : 0; x += `    <answer fraction="${f}" format="html"><text><![CDATA[${IO.toMoodleHTML(a.text)}]]></text>${files(a.text)}</answer>\n`; });
     if (q.explicacion) x += `    <generalfeedback format="html"><text><![CDATA[${IO.toMoodleHTML(q.explicacion)}]]></text></generalfeedback>\n`;
     x += `  </question>\n`;
   });
@@ -404,18 +419,22 @@ const _cj_wRun = (t, p = {}) => {
   const rp = (p.b ? '<w:b/>' : '') + (p.i ? '<w:i/>' : '') + (p.va ? `<w:vertAlign w:val="${p.va}"/>` : '') + (p.color ? `<w:color w:val="${p.color}"/>` : '') + (p.sz ? `<w:sz w:val="${p.sz}"/><w:szCs w:val="${p.sz}"/>` : '');
   return t.split('\n').map((s, i) => (i ? '<w:r><w:br/></w:r>' : '') + (s ? `<w:r>${rp ? '<w:rPr>' + rp + '</w:rPr>' : ''}<w:t xml:space="preserve">${_cj_xesc(s)}</w:t></w:r>` : '')).join('');
 };
+let _cj_DIMG = null;   // imágenes del documento en preparación
 IO.wRuns = (s, base = {}) => CJ.splitMath(s).map((p, i) => {
   if (i % 2) { const tex = p.replace(/^\$+|\$+$/g, ''); const om = IO.texToOmml(tex); return om || _cj_wRun(CJ.plain(p), base); }
-  let out = '', rest = p; const re = /\*\*(.+?)\*\*|(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])|_\{([^}]*)\}|\^\{([^}]*)\}/g; let m, last = 0;
+  let out = '', rest = p; const re = /!\[(w\d{2,3})?\]\(img:([\w-]+)\)|\*\*(.+?)\*\*|(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])|_\{([^}]*)\}|\^\{([^}]*)\}/g; let m, last = 0;
   while ((m = re.exec(rest))) {
     out += _cj_wRun(rest.slice(last, m.index), base);
-    if (m[1] != null) out += _cj_wRun(m[1], { ...base, b: true }); else if (m[2] != null) out += _cj_wRun(m[2], { ...base, i: true }); else if (m[3] != null) out += _cj_wRun(m[3], { ...base, va: 'subscript' }); else out += _cj_wRun(m[4], { ...base, va: 'superscript' });
+    if (m[2] != null) { const im = _cj_DIMG && _cj_DIMG[m[2]]; if (im) { const wEmu = Math.round(6.9 * 914400 * (m[1] ? +m[1].slice(1) / 100 : 0.5)), hEmu = Math.round(wEmu * im.h / im.w); out += `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${wEmu}" cy="${hEmu}"/><wp:docPr id="${im.n}" name="img${im.n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${im.n}" name="img${im.n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rImg${im.n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${wEmu}" cy="${hEmu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`; } else out += _cj_wRun('[imagen]', base); }
+    else if (m[3] != null) out += _cj_wRun(m[3], { ...base, b: true }); else if (m[4] != null) out += _cj_wRun(m[4], { ...base, i: true }); else if (m[5] != null) out += _cj_wRun(m[5], { ...base, va: 'subscript' }); else out += _cj_wRun(m[6], { ...base, va: 'superscript' });
     last = re.lastIndex;
   }
   return out + _cj_wRun(rest.slice(last), base);
 }).join('');
 /* blocks: {p: texto, b, sz, color, ind (twips), after, keep, center} | {pb:true} | {h: texto, lvl} | {cols: n} (sección a n columnas) */
-IO.docx = (blocks, opt = {}) => {
+IO.docx = async (blocks, opt = {}) => {
+  const ids = [...new Set(blocks.flatMap(k => CJ.imgIds((k.p || '') + ' ' + (k.h || ''))))], media = []; _cj_DIMG = {};
+  for (const id of ids) { const b = await CJ.imgBlob(id); if (!b) continue; const png = await IO.toPNG(b); const n = media.length + 1; _cj_DIMG[id] = { n, w: png.w, h: png.h }; media.push({ n, data: new Uint8Array(await png.blob.arrayBuffer()) }); }
   const body = blocks.map(k => {
     if (k.pb) return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
     if (k.h != null) return `<w:p><w:pPr><w:pStyle w:val="Heading${k.lvl || 1}"/><w:keepNext/></w:pPr>${IO.wRuns(k.h)}</w:p>`;
@@ -423,19 +442,21 @@ IO.docx = (blocks, opt = {}) => {
     return `<w:p><w:pPr>${pp}</w:pPr>${IO.wRuns(k.p, { b: k.b, sz: k.sz, color: k.color })}</w:p>`;
   }).join('');
   const sect = `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="500" w:footer="500" w:gutter="0"/>${opt.cols > 1 ? `<w:cols w:num="${opt.cols}" w:space="400"/>` : ''}</w:sectPr>`;
-  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}${sect}</w:body></w:document>`;
+  _cj_DIMG = null;
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}${sect}</w:body></w:document>`;
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="${opt.sz || 22}"/><w:szCs w:val="${opt.sz || 22}"/><w:lang w:val="es-CO"/></w:rPr></w:rPrDefault></w:docDefaults>`
     + `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>`
     + [1, 2].map(l => `<w:style w:type="paragraph" w:styleId="Heading${l}"><w:name w:val="heading ${l}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="${l === 1 ? 240 : 160}" w:after="80"/><w:outlineLvl w:val="${l - 1}"/></w:pPr><w:rPr><w:b/><w:color w:val="1F4E79"/><w:sz w:val="${l === 1 ? 30 : 25}"/></w:rPr></w:style>`).join('') + `</w:styles>`;
   return IO.zip([
-    { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>' },
+    { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>' },
     { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
-    { name: 'word/_rels/document.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'word/_rels/document.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' + media.map(m => `<Relationship Id="rImg${m.n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img${m.n}.png"/>`).join('') + '</Relationships>' },
+    ...media.map(m => ({ name: `word/media/img${m.n}.png`, data: m.data })),
     { name: 'word/document.xml', data: doc }, { name: 'word/styles.xml', data: styles },
   ]);
 };
 /* banco o selección → Word: answers 'mark' (✓ en la correcta), 'key' (clave al final) o 'none' */
-IO.bankDocx = (qs, meta, opt = {}) => {
+IO.bankDocx = async (qs, meta, opt = {}) => {
   const B = [{ h: opt.title || 'Banco de preguntas', lvl: 1 }, { p: `${qs.length} preguntas · ${new Date().toLocaleDateString('es-CO')} · Calificador (desarrollado por JMV)`, sz: 18, color: '667085', after: 200 }];
   let lastT = null;
   qs.forEach((q, i) => {
@@ -447,10 +468,11 @@ IO.bankDocx = (qs, meta, opt = {}) => {
     if (opt.exp && q.explicacion) B.push({ p: `*Explicación:* ${q.explicacion}`, ind: 360, sz: 19, color: '1F4E79', after: 160 });
   });
   if (opt.answers === 'key') { B.push({ pb: true }, { h: 'Clave de respuestas', lvl: 1 }); for (let i = 0; i < qs.length; i += 10) B.push({ p: qs.slice(i, i + 10).map((q, k) => `${i + k + 1}-${(q.corrects || []).join(',') || '?'}`).join('    ') }); }
-  return IO.docx(B);
+  return await IO.docx(B);
 };
 /* vista para imprimir o guardar como PDF */
-IO.printHTML = (qs, meta, opt = {}) => {
+IO.printHTML = async (qs, meta, opt = {}) => {
+  await CJ.loadImgs([...new Set(qs.flatMap(CJ.qImgIds))]);
   const w = window.open('', '_blank'); if (!w) { alert('Permite las ventanas emergentes para imprimir.'); return; }
   const base = location.href.replace(/[^/]*$/, '');
   w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${CJ.esc(opt.title || 'Banco de preguntas')}</title><link rel="stylesheet" href="${base}katex/katex.min.css">
