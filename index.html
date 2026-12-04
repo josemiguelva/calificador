@@ -51,10 +51,13 @@
   .grade.lo { color:var(--bad); } .grade.hi { color:var(--ok); }
   .empty { text-align:center; color:var(--mut); padding:30px 10px; }
   /* escáner */
-  #scanWrap { position:relative; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:3/4; max-height:70vh; margin:0 auto; }
+  #scanWrap { position:relative; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:3/4; height:calc(100vh - 330px); height:calc(100dvh - 330px); min-height:230px; max-width:100%; margin:0 auto; }
+  #lastCard:not(:empty) + #scanWrap { height:calc(100vh - 430px); height:calc(100dvh - 430px); }
+  .scanBtns { justify-content:center; margin:8px 0 4px; flex-wrap:nowrap; } .scanBtns .b { padding:9px 12px; } #torchBtn.on { background:#ffd54a; border-color:#e0a800; color:#000; }
+  .scanOpts summary { text-align:center; }
   #scanWrap video, #scanWrap canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
   #scanMsg { position:absolute; left:8px; right:8px; top:8px; background:rgba(0,0,0,.55); color:#fff; padding:8px 10px; border-radius:8px; font-size:14px; text-align:center; }
-  #lastCard { margin-top:10px; }
+  #lastCard .card { margin:0 0 8px; padding:8px 10px; } #lastCard .res .big { font-size:26px; min-width:54px; }
   .res { display:flex; gap:10px; align-items:center; }
   .res .big { font-size:30px; font-weight:800; min-width:64px; text-align:center; }
   /* revisión */
@@ -477,19 +480,24 @@ const OMR = (() => {
 
   /* ---------- clasificación (calibrada con fotos reales) ---------- */
   function classify(res, K) {
-    const rowmax = res.q.map(row => Math.max(...row.map(b => b.m)));
+    // Umbrales ajustados con hojas reales (lápiz suave, esfero rayado, X): basta con oscurecer
+    // claramente la burbuja respecto al fondo de la hoja; ya no se exige cubrirla toda.
+    const rowmax = res.q.map(row => Math.max(...row.slice(0, K).map(b => b.m)));
     const ans = rowmax.filter(v => v > 0.25);
     const ref = ans.length ? median(ans) : 0.6;
-    const tm = Math.min(0.5, Math.max(0.3, 0.62 * ref)), td = Math.max(0.2, 0.55 * tm);
+    const bg = median(res.q.flatMap(row => row.slice(0, K).map(b => b.m)));
+    const tm = Math.max(0.25, Math.min(0.40, 0.5 * ref)), td = Math.max(0.19, 0.75 * tm);
     const items = res.q.map(row => {
       const marked = [], doubt = [];
-      row.slice(0, K).forEach((b, j) => { if (b.m >= tm && b.f >= 0.45) marked.push(LET[j]); else if (b.m >= td) doubt.push(LET[j]); });
+      row.slice(0, K).forEach((b, j) => { if (b.m >= tm && b.m >= bg + 0.14) marked.push(LET[j]); else if (b.m >= td) doubt.push(LET[j]); });
       return { marked, doubt };
     });
     let sid = '', idFlag = null;
     res.id.forEach(col => {
       const ms = col.map(b => b.m), k = ms.indexOf(Math.max(...ms)), srt = ms.slice().sort((a, b) => b - a);
-      if (ms[k] >= td * 1.5 && srt[1] < td) sid += k; else if (ms[k] < td) { sid += '·'; idFlag = idFlag || 'blank'; } else { sid += '?'; idFlag = 'unclear'; }
+      if (ms[k] >= 0.22 && ms[k] - srt[1] >= 0.12) sid += k;
+      else if (ms[k] < 0.18) { sid += '·'; idFlag = idFlag || 'blank'; }
+      else { sid += '?'; idFlag = 'unclear'; }
     });
     return { items, studentId: sid, idFlag, tm, td };
   }
@@ -539,7 +547,7 @@ const OMR = (() => {
     }
     return out;
   }
-  return { read, quick, rectifyColor, decode, crc5 };
+  return { read, quick, rectifyColor, decode, crc5, _classify: classify };
 })();
 if (typeof module !== 'undefined') module.exports = OMR;
 
@@ -667,6 +675,7 @@ function beep(ok) {
 async function saveRead(r, imageData, source) {
   const e = st.exams.find(x => x.examId === r.examId);
   if (!e) return null;
+  if (e.locked) { toast(`🔒 Las notas de “${e.pkg.title || e.examId}” están cerradas: reábrelas en Resultados para escanear de nuevo`, 3500); return null; }
   const S = 8, col = OMR.rectifyColor(imageData, r.H, r.plan.W, r.plan.H, S);
   const cv = document.createElement('canvas'); cv.width = col.width; cv.height = col.height; cv.getContext('2d').putImageData(col, 0, 0);
   const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.82));
@@ -703,8 +712,37 @@ window.addEventListener('message', async ev => {
     toast(`Examen “${m.title || m.examId}” cargado. Ve a 🗂️ Exámenes para asignarle curso, o a 📷 Escanear.`);
   }
 });
-function setView(v) { st.view = v; document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); render(); }
+const viewHist = [];
+function setView(v, fromBack) { if (!fromBack && st.view && st.view !== v) { viewHist.push(st.view); if (viewHist.length > 30) viewHist.shift(); } st.view = v; document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); render(); }
 document.querySelectorAll('#nav button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
+/* Botón «atrás» de Android/navegador: cierra lo que esté abierto o vuelve a la pantalla anterior; para salir hay que pulsarlo dos veces */
+const pushNav = () => {}, popNav = () => {}, replaceNav = () => {};
+let backAt = 0;
+function armBack() { try { history.pushState({ cal: 1 }, ''); } catch (e) {} }
+armBack();
+window.addEventListener('popstate', () => {
+  const srv = $('#srv'), modal = $('#modal');
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
+  else if (srv && !srv.classList.contains('hidden') && typeof closeSR === 'function') closeSR();
+  else if (!modal.classList.contains('hidden')) { if (rv) closeReview(true); else closeBox(); }
+  else if (viewHist.length) setView(viewHist.pop(), true);
+  else if (Date.now() - backAt < 2000) { history.back(); return; }
+  else { backAt = Date.now(); toast('Pulsa «atrás» otra vez para salir', 1800); }
+  armBack();
+});
+/* Deslizar ← → en la revisión de hojas */
+function addSwipe(el, onLeft, onRight) {
+  let x0 = null, y0 = 0, t0 = 0;
+  el.addEventListener('touchstart', ev => { if (ev.touches.length !== 1) { x0 = null; return; } x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; t0 = Date.now(); }, { passive: true });
+  el.addEventListener('touchend', ev => {
+    if (x0 === null) return; const t = ev.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+    if (Date.now() - t0 > 800 || Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    if (ev.target.closest('select,input,textarea')) return;
+    dx < 0 ? onLeft() : onRight();
+  }, { passive: true });
+}
+addSwipe($('#modalBox'), () => rv && reviewStep(1), () => rv && reviewStep(-1));
+document.addEventListener('keydown', ev => { if (!rv || $('#modal').classList.contains('hidden') || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return; if (ev.key === 'ArrowRight') reviewStep(1); else if (ev.key === 'ArrowLeft') reviewStep(-1); else if (ev.key === 'Escape') closeReview(); });
 function render() {
   if (st.view !== 'scan') stopCamera();
   const FR = { gen: ['genWrap', 'genFrame', 'gen.html'], banco: ['bancoWrap', 'bancoFrame', 'banco.html'] }, isF = !!FR[st.view];
@@ -725,25 +763,30 @@ function vScan() {
   const v = $('#view');
   if (!st.exams.length) { v.innerHTML = needExam(); return; }
   v.innerHTML = `
+    <div id="lastCard"></div>
     <div id="scanWrap"><video id="vid" playsinline muted></video><canvas id="ov"></canvas><div id="scanMsg">Toca “Iniciar cámara”</div></div>
-    <div class="row" style="justify-content:center;margin-top:10px;">
+    <div class="row scanBtns">
       <button class="b" id="camBtn">📷 Iniciar cámara</button>
       <button class="b s" id="snapBtn" disabled>Capturar</button>
-      <button class="b s" id="imgBtn">🖼️ Importar fotos</button>
+      <button class="b s" id="torchBtn" disabled title="Linterna">🔦</button>
+      <button class="b s" id="imgBtn" title="Importar fotos">🖼️</button>
     </div>
+    <details class="scanOpts"><summary>Opciones de captura</summary>
     <div class="row" style="justify-content:center;">
       <label class="chk"><input type="checkbox" id="optAuto" ${settings.autoCapture ? 'checked' : ''}> captura automática</label>
       <label class="chk"><input type="checkbox" id="optSnd" ${settings.sound ? 'checked' : ''}> sonido</label>
       <label class="chk"><input type="checkbox" id="optPause" ${settings.pauseOnAlert ? 'checked' : ''}> pausar si hay avisos</label>
+      <label class="chk"><input type="checkbox" id="optTorch" ${settings.torch ? 'checked' : ''}> encender linterna al iniciar</label>
     </div>
-    <div id="lastCard"></div>
-    <div class="mut" style="text-align:center;margin-top:6px;">Se reconoce solo el examen y la forma de cada hoja; puedes escanear el montón en cualquier orden y de distintos exámenes cargados.</div>`;
+    <div class="mut" style="text-align:center;">Consejos: luz pareja sin sombras del celular, hoja sobre fondo oscuro y plano, celular paralelo a la hoja. Si hay poca luz usa 🔦. Se reconoce solo el examen y la forma; escanea el montón en cualquier orden.</div></details>`;
   $('#camBtn').onclick = () => cam ? stopCamera(true) : startCamera();
   $('#snapBtn').onclick = () => captureFull(true);
+  $('#torchBtn').onclick = () => setTorch(!torchOn);
   $('#imgBtn').onclick = () => $('#fImgs').click();
   $('#optAuto').onchange = e => { settings.autoCapture = e.target.checked; saveSettings(); };
   $('#optSnd').onchange = e => { settings.sound = e.target.checked; saveSettings(); };
   $('#optPause').onchange = e => { settings.pauseOnAlert = e.target.checked; saveSettings(); };
+  $('#optTorch').onchange = e => { settings.torch = e.target.checked; saveSettings(); };
   showLast();
 }
 async function startCamera() {
@@ -751,14 +794,24 @@ async function startCamera() {
     cam = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } } });
   } catch (e) { toast('No se pudo abrir la cámara: ' + e.message, 4000); cam = null; return; }
   const vid = $('#vid'); vid.srcObject = cam; await vid.play();
+  const tr = cam.getVideoTracks()[0], caps = (tr.getCapabilities && tr.getCapabilities()) || {};
+  try { const adv = {}; if ((caps.focusMode || []).includes('continuous')) adv.focusMode = 'continuous'; if ((caps.exposureMode || []).includes('continuous')) adv.exposureMode = 'continuous'; if ((caps.whiteBalanceMode || []).includes('continuous')) adv.whiteBalanceMode = 'continuous'; if (Object.keys(adv).length) await tr.applyConstraints({ advanced: [adv] }); } catch (e) {}
+  torchOn = false; $('#torchBtn').disabled = !caps.torch; if (caps.torch && settings.torch) setTorch(true);
   $('#camBtn').textContent = '⏹ Detener'; $('#snapBtn').disabled = false;
   msg('Encuadra la hoja completa: las 4 marcas negras deben verse');
   needClear = false; stableN = 0; loop();
 }
+let torchOn = false;
+async function setTorch(on) {
+  const tr = cam && cam.getVideoTracks()[0]; if (!tr) return;
+  try { await tr.applyConstraints({ advanced: [{ torch: on }] }); torchOn = on; const b = $('#torchBtn'); if (b) b.classList.toggle('on', on); }
+  catch (e) { toast('Este celular no permite controlar la linterna desde el navegador'); }
+}
 function stopCamera(rerender) {
+  torchOn = false;
   if (loopT) { clearTimeout(loopT); loopT = null; }
   if (cam) { cam.getTracks().forEach(t => t.stop()); cam = null; }
-  if (rerender && $('#camBtn')) { $('#camBtn').textContent = '📷 Iniciar cámara'; $('#snapBtn').disabled = true; msg('Cámara detenida'); }
+  if (rerender && $('#camBtn')) { $('#camBtn').textContent = '📷 Iniciar cámara'; $('#snapBtn').disabled = true; $('#torchBtn').disabled = true; $('#torchBtn').classList.remove('on'); msg('Cámara detenida'); }
 }
 const msg = t => { const m = $('#scanMsg'); if (m) m.textContent = t; };
 function drawQuad(quad, w, h, color) {
@@ -882,7 +935,7 @@ function vResults() {
       <div><select id="rf" style="width:auto;"><option value="all">Todas</option><option value="flag">Solo con avisos</option><option value="miss">Sin hoja</option></select></div></div>
       <div class="row"><button class="b sm" id="revAll" ${flagged.length ? '' : 'disabled'}>Revisar avisos uno a uno</button>
         <button class="b s sm" id="expCsv">⬇ Notas (CSV/Excel)</button><button class="b s sm" id="expDet">⬇ Respuestas por pregunta</button><button class="b s sm" id="expZip">💾 Respaldo .zip</button></div>
-      <div class="row"><input type="text" id="srLista" inputmode="numeric" placeholder="N.º lista" style="width:110px"><button class="b sm" id="srGo">👨‍🎓 Revisar con estudiante</button>${e.archived ? '<span class="pill">🗄️ archivado: sin fotos</span>' : ''}</div></div>
+      <div class="row"><input type="text" id="srLista" inputmode="numeric" placeholder="N.º lista" style="width:110px"><button class="b sm" id="srGo">👨‍🎓 Revisar con estudiante</button><button class="b ${e.locked ? '' : 's'} sm" id="lockEx" title="Bloquea las hojas para que nadie (ni un toque accidental) cambie las respuestas o el n.º de lista">${e.locked ? '🔒 Notas cerradas · reabrir' : '🔓 Cerrar notas'}</button>${e.archived ? '<span class="pill">🗄️ archivado: sin fotos</span>' : ''}</div></div>
     <div class="card" style="padding:4px 6px;">${resFilter === 'miss' ? (missing.length ? `<table class="t"><tr><th>N.º</th><th>Estudiante</th></tr>${missing.map(p => `<tr><td>${p.lista}</td><td>${esc(p.apellidos + ' ' + p.nombres)}</td></tr>`).join('')}</table>` : '<div class="empty">Todos tienen hoja.</div>') :
       shown.length ? `<table class="t"><tr><th>N.º</th><th>Estudiante</th><th>Forma</th><th>Nota</th><th>Avisos</th></tr>${shown.map(r => `
         <tr class="click" onclick="${e.archived ? 'openStudentReview' : 'openReview'}('${r.s.id}')"><td><b>${esc(r.s.studentId)}</b> <button class="b s sm" title="Revisar con el estudiante" onclick="event.stopPropagation();openStudentReview('${r.s.id}')">👨‍🎓</button></td><td>${r.stu ? esc(r.stu.apellidos + ' ' + r.stu.nombres) : '<span class="mut">—</span>'}${r.s.reviewed ? ' <span class="pill g">revisada</span>' : ''}</td>
@@ -893,22 +946,55 @@ function vResults() {
   $('#revAll').onclick = () => openReview(flagged[0].s.id, flagged.map(r => r.s.id));
   $('#expCsv').onclick = exportGrades; $('#expDet').onclick = exportDetail; $('#expZip').onclick = exportZip;
   const go = () => { const l = $('#srLista').value.replace(/\D/g, '').padStart(3, '0'); const s = st.scans.filter(x => x.studentId === l).sort((a, b) => (b.ts || '').localeCompare(a.ts || ''))[0]; if (!s) return toast(`No hay hoja del N.º ${l}`); openStudentReview(s.id); };
+  $('#lockEx').onclick = async () => {
+    if (e.locked) { if (!confirm('¿Reabrir las notas de este examen? Podrás volver a editar hojas.')) return; e.locked = false; }
+    else { if (!confirm('¿Cerrar las notas? Las hojas quedan en solo lectura (no se podrán cambiar respuestas, n.º de lista, forma ni borrarlas) hasta que las reabras. Anular preguntas o cambiar la clave sigue siendo posible.')) return; e.locked = true; }
+    await DB.put('exams', e); vResults();
+  };
   $('#srGo').onclick = go; $('#srLista').onkeydown = ev => { if (ev.key === 'Enter') go(); };
 }
 
 /* ---------------- REVISIÓN ---------------- */
-let rv = null;
+let rv = null, rvSeq = 0;
+function resultsQueue() { return st.scans.slice().sort((x, y) => (x.studentId || '').localeCompare(y.studentId || '') || (x.ts || '').localeCompare(y.ts || '')).map(x => x.id); }
 async function openReview(id, queue) {
   const s = st.scans.find(x => x.id === id); if (!s) return;
-  let blob = await DB.get('blobs', id);
-  if (!blob) { toast('Trayendo la foto desde Dropbox…'); blob = await fetchPhoto(id); }
-  const img = new Image(); if (blob) img.src = URL.createObjectURL(blob);
-  rv = { s, img, queue: queue || (rv && rv.queue) || null };
-  if (blob) await img.decode().catch(() => {});
-  $('#modal').classList.remove('hidden');
+  const my = ++rvSeq;   // si se pide otra hoja mientras carga ésta, se descarta la vieja
+  queue = queue || (rv && rv.queue) || resultsQueue();
+  if (rv && rv.img.src) URL.revokeObjectURL(rv.img.src);
+  rv = { s, img: new Image(), queue, photo: 'loading' };
+  $('#modal').classList.remove('hidden'); pushNav('review');
   drawReview();
+  let blob = await DB.get('blobs', id), why = '';
+  if (!blob) { const r = await fetchPhoto(id, true); blob = r && r.blob; why = (r && r.why) || ''; }
+  if (my !== rvSeq || !rv || rv.s.id !== id) return;
+  if (blob) { rv.img.src = URL.createObjectURL(blob); await rv.img.decode().catch(() => {}); if (my !== rvSeq) return; rv.photo = 'ok'; }
+  else rv.photo = why || (exam().archived ? 'Examen archivado: ya no guarda fotos' : 'No hay foto de esta hoja en este equipo');
+  paintReview(); const ps = $('#rvPhotoSt'); if (ps) ps.innerHTML = photoStatusHTML();
 }
-function closeReview() { $('#modal').classList.add('hidden'); if (rv && rv.img.src) URL.revokeObjectURL(rv.img.src); rv = null; render(); }
+function photoStatusHTML() {
+  if (!rv || rv.photo === 'ok') return '';
+  if (rv.photo === 'loading') return '<span class="pill">⏳ trayendo la foto…</span>';
+  return `<span class="pill y">📷 ${esc(rv.photo)}</span> <button class="b s sm" onclick="openReview('${rv.s.id}')">Reintentar</button>`;
+}
+function reviewStep(d) {
+  if (!rv) return; const q = rv.queue, i = q.indexOf(rv.s.id), j = i + d;
+  if (j < 0 || j >= q.length) { toast(d < 0 ? 'Es la primera hoja' : 'Es la última hoja', 900); return; }
+  replaceNav(); openReview(q[j], q);
+}
+async function correctId(s) {
+  const v = (prompt(`Corregir el n.º de lista de esta hoja (ahora: ${s.studentId}).\nEscribe el número correcto (3 dígitos):`, s.studentId) || '').trim().replace(/\D/g, '');
+  if (!v || v.padStart(3, '0') === s.studentId) return;
+  const nv = v.padStart(3, '0'); if (nv.length !== 3) { toast('El n.º de lista debe tener 3 dígitos'); return; }
+  const stu = studentOf(nv), dup = st.scans.find(x => x.id !== s.id && x.studentId === nv);
+  if (!confirm(`¿Cambiar ${s.studentId} → ${nv}${stu ? ' (' + stu.apellidos + ' ' + stu.nombres + ')' : ''}?${dup ? `\n\n⚠ Ya existe otra hoja con el n.º ${nv}: quedarán dos hojas con ese número.` : ''}\n\nEl cambio queda en el historial.`)) return;
+  logEdit(s, 'n.º de lista', s.studentId, nv); s.studentId = nv; await saveScan(s); drawReview();
+}
+async function downloadPhoto(s) {
+  const b = await DB.get('blobs', s.id); if (!b) return toast('No hay foto de esta hoja en este equipo');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(exam().pkg.title || 'examen').replace(/[^\w\-]+/g, '_')}_${s.studentId}_${s.id}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function closeReview(fromBack) { rvSeq++; $('#modal').classList.add('hidden'); if (rv && rv.img.src) URL.revokeObjectURL(rv.img.src); rv = null; if (!fromBack) popNav('review'); render(); }
 function logEdit(s, what, from, to) { s.edits.push({ ts: new Date().toISOString(), what, from, to }); }
 async function saveScan(s) { await DB.put('scans', s); st.scans = await DB.byExam(st.examId); }
 function drawReview() {
@@ -916,51 +1002,51 @@ function drawReview() {
   const qi = rv.queue ? rv.queue.indexOf(s.id) : -1;
   $('#modalBox').innerHTML = `
     <div class="rvTop"><button class="b s sm" onclick="closeReview()">✕</button>
-      <div class="tt">${esc(s.studentId)} ${stu ? esc(stu.apellidos + ' ' + stu.nombres) : ''}<div class="mut">Forma ${esc(form ? form.name : '?')} · ${g.ok}/${g.tot} correctas · nota <b>${fmt(g.grade, e.config.decimals)}</b></div></div>
-      ${rv.queue ? `<button class="b s sm" ${qi <= 0 ? 'disabled' : ''} onclick="openReview('${rv.queue[qi - 1]}')">◀</button><span class="mut">${qi + 1}/${rv.queue.length}</span><button class="b s sm" ${qi >= rv.queue.length - 1 ? 'disabled' : ''} onclick="openReview('${rv.queue[qi + 1]}')">▶</button>` : ''}
+      <div class="tt">${e.locked ? '🔒 ' : ''}${esc(s.studentId)} ${stu ? esc(stu.apellidos + ' ' + stu.nombres) : ''}<div class="mut">Forma ${esc(form ? form.name : '?')} · ${g.ok}/${g.tot} correctas · nota <b>${fmt(g.grade, e.config.decimals)}</b></div></div>
+      ${rv.queue ? `<button class="b s sm" ${qi <= 0 ? 'disabled' : ''} onclick="reviewStep(-1)">◀</button><span class="mut">${qi + 1}/${rv.queue.length}</span><button class="b s sm" ${qi >= rv.queue.length - 1 ? 'disabled' : ''} onclick="reviewStep(1)">▶</button>` : ''}
     </div>
     <div>${a.map(x => `<span class="pill ${x.t === 'blank' ? '' : x.t === 'doubt' ? 'y' : 'r'}">${esc(x.txt)}</span>`).join('') || '<span class="pill g">sin avisos</span>'}</div>
     <div class="row">
-      <label>N.º de lista <input type="text" id="rvId" inputmode="numeric" maxlength="3" value="${esc(s.studentId)}"></label>
-      ${c ? `<label style="flex:2 1 200px;">Estudiante <select id="rvStu"><option value="">— elegir de la lista —</option>${c.students.map(p => `<option value="${p.lista}" ${p.lista === s.studentId ? 'selected' : ''}>${p.lista} · ${esc(p.apellidos + ' ' + p.nombres)}</option>`).join('')}</select></label>` : ''}
+      <div style="flex:1 1 150px;"><div class="mut">N.º de lista</div><b style="font-size:17px;">${esc(s.studentId)}</b> <button class="b s sm" id="rvFix">✏️ Corregir n.º</button>${s.detectedId !== s.studentId ? ` <span class="pill y">leído: ${esc(s.detectedId)}</span>` : ''}</div>
+      <label style="flex:2 1 200px;">Ir a otra hoja <select id="rvGo">${rv.queue.map(id => { const x = st.scans.find(y => y.id === id); if (!x) return ''; const p = studentOf(x.studentId); return `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.studentId)} · ${p ? esc(p.apellidos + ' ' + p.nombres) : '—'}</option>`; }).join('')}</select></label>
       <label>Forma <select id="rvForm">${e.pkg.forms.map(f => `<option value="${f.index}" ${f.index === s.formIdx ? 'selected' : ''}>${esc(f.name)}${f.code ? ' (' + esc(f.code) + ')' : ''}</option>`).join('')}</select></label>
     </div>
+    <div id="rvPhotoSt">${photoStatusHTML()}</div>
     <div class="legend"><span><i style="background:var(--ok)"></i>correcta</span><span><i style="background:var(--bad)"></i>incorrecta</span><span><i style="border:2px solid var(--exp)"></i>debió marcar</span><span><i style="border:2px dashed var(--dub)"></i>dudosa</span></div>
     <canvas id="rvCanvas"></canvas>
-    <div class="mut" style="text-align:center;">Toca una burbuja en la imagen o en la lista para marcarla o desmarcarla.</div>
+    <div class="mut" style="text-align:center;">Toca una burbuja para marcarla o desmarcarla · desliza ← → para pasar de hoja.</div>
     <div class="qgrid" id="rvQ">${form.items.map((it, i) => {
       const m = s.items[i].marked, d = s.items[i].doubt || [], p = g.per[i], fl = (m.length > 1 || (d.length && !s.items[i].resolved));
       return `<div class="qc ${fl ? 'flag' : p.st === 'ok' ? 'ok' : p.st === 'annul' ? '' : 'bad'}"><span class="n">${i + 1}</span>${LET.slice(0, e.pkg.sheet.plan.K || 5).split('').map(L => `<button data-q="${i}" data-l="${L}" class="${m.includes(L) ? 'm' : ''} ${it.key.includes(L) ? 'k' : ''} ${d.includes(L) ? 'd' : ''}">${L}</button>`).join('')}${p.st === 'annul' ? ' <span class="mut">anulada</span>' : ''}</div>`;
     }).join('')}</div>
     <div class="row" style="margin-top:10px;">
       <button class="b" id="rvOk">✓ Revisada${rv.queue && qi < rv.queue.length - 1 ? ' → siguiente' : ''}</button>
+      <button class="b s" id="rvDl">⬇ Descargar foto</button>
       <button class="b w" id="rvDel">Eliminar hoja</button>
     </div>
     <details><summary>Historial de cambios (${s.edits.length})</summary><div class="mut">${s.edits.map(x => `${x.ts.slice(0, 16).replace('T', ' ')} · ${esc(x.what)}: ${esc(JSON.stringify(x.from))} → ${esc(JSON.stringify(x.to))}`).join('<br>') || 'Sin cambios: lectura automática.'}</div>
       <div class="mut">Leída: ${esc(s.ts.slice(0, 16).replace('T', ' '))} · ${esc(s.source || '')} · n.º detectado: ${esc(s.detectedId)}</div></details>`;
   paintReview();
-  const setId = async v => {
-    v = (v || '').trim(); if (v === s.studentId) return;
-    if (!/^\d{3}$/.test(v)) { toast('El n.º de lista debe tener 3 dígitos'); return; }
-    logEdit(s, 'n.º de lista', s.studentId, v); s.studentId = v; await saveScan(s); drawReview();
-  };
-  $('#rvId').onchange = ev => setId(ev.target.value);
-  if ($('#rvStu')) $('#rvStu').onchange = ev => setId(ev.target.value);
-  $('#rvForm').onchange = async ev => { const v = +ev.target.value; logEdit(s, 'forma', s.formIdx, v); s.formIdx = v; await saveScan(s); drawReview(); };
-  $('#rvQ').onclick = ev => { const b = ev.target.closest('button[data-q]'); if (b) toggleBubble(+b.dataset.q, b.dataset.l); };
+  const ro = () => { if (exam().locked) { toast('🔒 Notas cerradas: reábrelas en Resultados para editar', 2500); return true; } return false; };
+  $('#rvFix').onclick = () => { if (!ro()) correctId(s); };
+  $('#rvGo').onchange = ev => { replaceNav(); openReview(ev.target.value, rv.queue); };
+  $('#rvDl').onclick = () => downloadPhoto(s);
+  $('#rvForm').onchange = async ev => { if (ro()) { ev.target.value = s.formIdx; return; } const v = +ev.target.value; logEdit(s, 'forma', s.formIdx, v); s.formIdx = v; await saveScan(s); drawReview(); };
+  $('#rvQ').onclick = ev => { if (ro()) return; const b = ev.target.closest('button[data-q]'); if (b) toggleBubble(+b.dataset.q, b.dataset.l); };
   $('#rvOk').onclick = async () => {
+    if (exam().locked) { if (rv.queue && qi < rv.queue.length - 1) reviewStep(1); else closeReview(); return; }
     s.items.forEach(it => { if (it.doubt && it.doubt.length) it.resolved = true; if (it.marked.length > 1) it.okMulti = true; if (!it.marked.length) it.resolved = true; });
     if (!s.reviewed) logEdit(s, 'revisión', false, true);
     s.reviewed = true; await saveScan(s);
-    if (rv.queue && qi < rv.queue.length - 1) openReview(rv.queue[qi + 1]); else closeReview();
+    if (rv.queue && qi < rv.queue.length - 1) { replaceNav(); openReview(rv.queue[qi + 1]); } else closeReview();
   };
-  $('#rvDel').onclick = async () => { if (!confirm('¿Eliminar esta hoja escaneada? (la imagen también)')) return; await DB.del('scans', s.id); await DB.del('blobs', s.id); st.scans = await DB.byExam(st.examId); closeReview(); };
+  $('#rvDel').onclick = async () => { if (ro()) return; if (!confirm('¿Eliminar esta hoja escaneada? (la imagen también)')) return; await DB.del('scans', s.id); await DB.del('blobs', s.id); st.scans = await DB.byExam(st.examId); closeReview(); };
   $('#rvCanvas').onclick = ev => {
     const cv = ev.target, r = cv.getBoundingClientRect(), S = cv.width / e.pkg.sheet.plan.W;
     const x = (ev.clientX - r.left) * cv.width / r.width / S, y = (ev.clientY - r.top) * cv.height / r.height / S;
     let best = null, bd = 1e9;
     s.geo.q.forEach((row, i) => row.forEach(([bx, by], j) => { const d = Math.hypot(bx - x, by - y); if (d < bd) { bd = d; best = [i, LET[j]]; } }));
-    if (best && bd < e.pkg.sheet.plan.r * 1.3) toggleBubble(best[0], best[1]);
+    if (best && bd < e.pkg.sheet.plan.r * 1.3) { if (!ro()) toggleBubble(best[0], best[1]); }
   };
 }
 async function toggleBubble(i, L) {
@@ -2009,17 +2095,26 @@ async function syncPass() {
   }
   await META.set('revs', revs); await META.set('mark', mark);
   /* 4) fotos de las hojas pendientes */
-  const q = (await META.get('imgq')) || [];
-  while (q.length) {
+  // (se relee la cola en cada vuelta: antes, las fotos escaneadas mientras subía otra se perdían de la cola)
+  if (!SYNC.photoCheck) {   // una vez por sesión: volver a encolar fotos locales que no estén en Dropbox
+    try {
+      const have = await dbxList(`${DBX_ROOT}/fotos`), keys = await DB.keys('blobs'), q0 = (await META.get('imgq')) || [];
+      const miss = keys.filter(k => typeof k === 'string' && !k.startsWith('qimg:') && !have[k + '.enc'] && !q0.includes(k));
+      if (miss.length) await META.set('imgq', q0.concat(miss));
+      SYNC.photoCheck = true;
+    } catch (e) { console.warn('photoCheck', e); }
+  }
+  for (;;) {
+    const q = (await META.get('imgq')) || []; if (!q.length) break;
     const id = q[0], blob = await DB.get('blobs', id);
     if (blob) await dbxUp(`${DBX_ROOT}/fotos/${id}.enc`, await encBytes(new Uint8Array(await blob.arrayBuffer()), false), 'overwrite');
-    q.shift(); await META.set('imgq', q);
+    const q2 = (await META.get('imgq')) || []; await META.set('imgq', q2.filter(x => x !== id));
   }
   /* 4b) imágenes de las preguntas: subir nuevas, borrar las que ya nadie usa, traer las que falten */
   const qq = (await META.get('qimgq')) || [];
-  while (qq.length) { const id = qq[0], b = await DB.get('blobs', 'qimg:' + id); if (b) await dbxUp(`${DBX_ROOT}/imagenes/${id}.enc`, await encBytes(new Uint8Array(await b.arrayBuffer()), false), 'overwrite'); qq.shift(); await META.set('qimgq', qq); }
+  while (qq.length) { const id = qq[0], b = await DB.get('blobs', 'qimg:' + id); if (b) await dbxUp(`${DBX_ROOT}/imagenes/${id}.enc`, await encBytes(new Uint8Array(await b.arrayBuffer()), false), 'overwrite'); const r = (await META.get('qimgq')) || []; await META.set('qimgq', r.filter(x => x !== id)); qq.shift(); }
   const dq = (await META.get('delq')) || [];
-  while (dq.length) { await dbxApi('files/delete_v2', { path: `${DBX_ROOT}/${dq[0]}` }).catch(() => {}); dq.shift(); await META.set('delq', dq); }
+  while (dq.length) { const k = dq.shift(); await dbxApi('files/delete_v2', { path: `${DBX_ROOT}/${k}` }).catch(() => {}); const r = (await META.get('delq')) || []; await META.set('delq', r.filter(x => x !== k)); }
   const need = new Set(); Object.values(Mb).forEach(q => CJ.qImgIds(q).forEach(i => need.add(i))); (await DB.all('exams')).forEach(e => CJ.imgIds(JSON.stringify(e.pkg.questions || {})).forEach(i => need.add(i)));
   let fetched = 0; for (const id of need) { if (fetched >= 40) break; if (await DB.get('blobs', 'qimg:' + id)) continue; if (await fetchQImg(id)) fetched++; }
   /* 5) refrescar la pantalla si llegó algo */
@@ -2042,9 +2137,16 @@ function askPass(msg) {
     $('#apNo').onclick = () => { closeBox(); res(null); };
   });
 }
-async function fetchPhoto(id) {   // foto de una hoja escaneada en otro equipo
-  if (!dbxLinked()) return null;
-  try { const u8 = await dbxDown(`${DBX_ROOT}/fotos/${id}.enc`); if (!u8) return null; const b = new Blob([await decBytes(u8)], { type: 'image/jpeg' }); await DB.putRaw('blobs', b, id); return b; } catch (e) { return null; }
+async function fetchPhoto(id, detail) {   // foto de una hoja escaneada en otro equipo
+  const out = (blob, why) => detail ? { blob, why } : blob;
+  if (!dbxLinked()) return out(null, 'La foto está en otro equipo y este no está conectado a Dropbox');
+  if (!navigator.onLine) return out(null, 'Sin internet: no se pudo traer la foto');
+  if (!SEC.key) return out(null, 'Desbloquea la app con tu clave para traer la foto');
+  try {
+    const u8 = await dbxDown(`${DBX_ROOT}/fotos/${id}.enc`);
+    if (!u8) return out(null, 'La foto aún no ha subido desde el equipo que escaneó (abre la app allí con internet para que termine de subirla)');
+    const b = new Blob([await decBytes(u8)], { type: 'image/jpeg' }); await DB.putRaw('blobs', b, id); return out(b);
+  } catch (e) { console.warn('fetchPhoto', id, e); return out(null, 'No se pudo traer la foto: ' + (e.message || e)); }
 }
 async function fetchQImg(id) {   // imagen de una pregunta que se agregó en otro equipo
   const have = await DB.get('blobs', 'qimg:' + id); if (have) return have;
@@ -2121,7 +2223,7 @@ async function openStudentReview(scanId) {
   const f = e.pkg.forms.find(x => x.index === s.formIdx); if (!f) { toast('No encuentro la forma de esta hoja'); return; }
   SR = { e, s, f, g: gradeScan(e, s), stu: studentOf(s.studentId), i: 0, onlyWrong: false, showExp: false, photo: null };
   await CJ.loadImgs([...new Set(f.items.flatMap(it => CJ.imgIds(JSON.stringify(e.pkg.questions[it.id] || {}))))]);
-  let o = $('#srv'); if (!o) { o = document.createElement('div'); o.id = 'srv'; document.body.appendChild(o); }
+  let o = $('#srv'); if (!o) { o = document.createElement('div'); o.id = 'srv'; document.body.appendChild(o); if (typeof addSwipe === 'function') addSwipe(o, () => SR && srMove(1), () => SR && srMove(-1)); }
   o.classList.remove('hidden'); drawSR();
 }
 function closeSR() { const o = $('#srv'); if (o) { o.classList.add('hidden'); o.innerHTML = ''; } if (SR && SR.photo) URL.revokeObjectURL(SR.photo); SR = null; }
@@ -2149,7 +2251,7 @@ function drawSR() {
   o.querySelectorAll('.srrow').forEach(r => r.onclick = () => { SR.i = +r.dataset.i; SR.showExp = false; if (SR.photo) { URL.revokeObjectURL(SR.photo); SR.photo = null; } drawSR(); });
   $('#srClose').onclick = closeSR;
   $('#srWrong').onchange = ev => { SR.onlyWrong = ev.target.checked; drawSR(); };
-  $('#srPhoto').onclick = async () => { if (SR.photo) { URL.revokeObjectURL(SR.photo); SR.photo = null; return drawSR(); } let b = await DB.get('blobs', s.id); if (!b) b = await fetchPhoto(s.id); if (!b) { toast(e.archived ? 'Examen archivado: ya no guarda fotos' : 'No hay foto de esta hoja'); return; } SR.photo = URL.createObjectURL(b); drawSR(); };
+  $('#srPhoto').onclick = async () => { if (SR.photo) { URL.revokeObjectURL(SR.photo); SR.photo = null; return drawSR(); } let b = await DB.get('blobs', s.id); if (!b) { const r = await fetchPhoto(s.id, true); b = r.blob; if (!b) { toast(e.archived ? 'Examen archivado: ya no guarda fotos' : r.why, 4000); return; } } SR.photo = URL.createObjectURL(b); drawSR(); };
   if ($('#srExp')) $('#srExp').onclick = () => { SR.showExp = true; drawSR(); };
   if ($('#srPrev')) { $('#srPrev').onclick = () => srMove(-1); $('#srNext').onclick = () => srMove(1); }
   CJ.hydrate(o);
