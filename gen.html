@@ -41,6 +41,8 @@
   .ovl .box { background:#fff; border-radius:12px; padding:16px; width:min(720px,100%); max-height:92vh; overflow:auto; }
   .ovl textarea { min-height:200px; }
   .hidden { display:none !important; }
+  details.msel { display:inline-block; position:relative; } details.msel summary { cursor:pointer; border:1px solid #b9c0cb; border-radius:6px; padding:5px 8px; background:#fff; min-width:120px; list-style:none; } details.msel summary::after { content:' ▾'; color:#888; }
+  .mselL { position:absolute; z-index:20; background:#fff; border:1px solid #ccd; border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.15); padding:6px 8px; max-height:300px; overflow:auto; min-width:240px; } .mselL label { display:flex; gap:6px; align-items:center; padding:3px 0; font-size:13px; white-space:nowrap; } .mselL input { width:auto; min-width:0; }
   table.spec { border-collapse:collapse; margin-top:6px; } table.spec td { padding:3px 4px; } table.spec select, table.spec input { width:auto; min-width:90px; }
   .bank-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:10px 0 6px; }
   .bank-stats { font-size:13px; }
@@ -134,7 +136,9 @@
       </div>
     </div>
     <div id="srcSpec" class="hidden">
-      <div class="hint">Cuántas preguntas de cada tipo lleva cada forma (p. ej. 4 de Enzimas, 3 de pH, 2 difíciles de Lípidos). Cada forma cumple la tabla con preguntas distintas; las fijas 📌 se suman aparte.</div>
+      <div class="row"><label style="flex:0 1 auto">Tomar las preguntas de
+        <select id="specBase" style="width:auto"><option value="bank">📚 Todo el banco</option><option value="cart">🛒 Solo las elegidas en el Banco</option></select></label></div>
+      <div class="hint">Cuántas preguntas de cada tipo lleva cada forma. En <b>Cantidad</b> puedes poner un número (<code>4</code>), un rango (<code>8-9</code>) o un porcentaje de las preguntas por forma (<code>60-80%</code>, <code>25%</code>). En <b>Valor</b> puedes marcar varios temas a la vez, y el campo <b>«El resto»</b> toma lo que no cumple ninguna otra fila. Cada forma cumple la tabla con preguntas distintas; las fijas 📌 se suman aparte.</div>
       <table class="spec" id="specT"></table>
       <div class="row" style="margin-top:6px"><div>
         <button class="sec" id="specAdd">＋ Fila</button>
@@ -475,7 +479,8 @@ function parseFormatsTxt(raw) {
    ========================================================= */
 const FSEL = { curso: 'fCurso', tema: 'fTema', area: 'fArea', banco: 'fBanco', dif: 'fDif' };
 const FLBL = { banco: 'Banco', area: 'Área', tema: 'Tema', curso: 'Curso', dif: 'Dificultad' };
-const SPEC_FIELDS = { curso: 'Curso', tema: 'Tema', area: 'Área', banco: 'Banco', dif: 'Dificultad' };
+const SPEC_FIELDS = { curso: 'Curso', tema: 'Tema', area: 'Área', banco: 'Banco', dif: 'Dificultad', resto: '«El resto»' };
+const SPEC_F2 = { curso: 'Curso', tema: 'Tema', area: 'Área', banco: 'Banco', dif: 'Dificultad' };
 const valName = (k, v) => k === 'curso' ? `${v} · ${CJ.cursoName(BANKMETA, v)}` : k === 'dif' ? DIF_N[v] || v : v;
 const srcMode = () => (document.querySelector('input[name=src]:checked') || {}).value || 'filter';
 let SPEC = JSON.parse(localStorage.getItem('gen_spec') || '[]');
@@ -496,40 +501,73 @@ function matchesFilter(q) {
   if (f && !CJ.deacc([q.code, CJ.plain(q.question), ...q.alternatives.map(a => CJ.plain(a.text)), q.tema, q.area, q.banco].join(' ')).toLowerCase().includes(f)) return false;
   return Object.entries(FSEL).every(([k, id]) => { const v = $(id).value; return !v || (k === 'curso' ? CJ.inCurso(q, v) : v === '∅' ? !q[k] : q[k] === v); });
 }
-const fMatch = (f, v, q) => !f || !v || (f === 'curso' ? CJ.inCurso(q, v) : v === '∅' ? !q[f] : q[f] === v);
-const specMatch = (r, q) => fMatch(r.f, r.v, q) && fMatch(r.f2, r.v2, q);
+const vals_ = v => Array.isArray(v) ? v.filter(x => x !== '') : (v ? [v] : []);
+const fMatch = (f, v, q) => { const a = vals_(v); return !f || !a.length || a.some(x => f === 'curso' ? CJ.inCurso(q, x) : x === '∅' ? !q[f] : q[f] === x); };
+const specMatch = (r, q) => r.f === 'resto' ? !SPEC.some(o => o.f !== 'resto' && specMatchRow(o, q)) && fMatch(r.f2, r.v2, q) : specMatchRow(r, q);
+const specMatchRow = (r, q) => fMatch(r.f, r.v, q) && fMatch(r.f2, r.v2, q);
+const specBase = () => localStorage.getItem('gen_spec_base') || 'bank';
+const specBaseBank = () => { if (specBase() !== 'cart') return bank; const c = new Set(CJ.cart.get()); return bank.filter(q => c.has(q.id)); };
+/* Cantidad: "4" · "8-9" · "60-80%" · "25%"  →  [mín, máx] preguntas por forma (Q = preguntas por forma) */
+function specRange(n, Q) {
+  const t = String(n == null ? '' : n).replace(/\s/g, '').replace(',', '.'), pct = t.endsWith('%'), u = pct ? t.slice(0, -1) : t;
+  const m = u.match(/^(\d+(?:\.\d+)?)(?:[-–a](\d+(?:\.\d+)?))?$/); if (!m) return [0, 0];
+  let a = +m[1], b = m[2] != null ? +m[2] : a; if (a > b) [a, b] = [b, a];
+  if (pct) return [Math.ceil(a * Q / 100 - 1e-9), Math.floor(b * Q / 100 + 1e-9)];
+  return [Math.round(a), Math.round(b)];
+}
+/* cuántas de cada fila lleva una forma: parte de los mínimos y reparte al azar lo que falta sin pasar los máximos */
+function specTargets(need, Q, avail, rng) {
+  const R = SPEC.map((r, i) => { let [lo, hi] = specRange(r.n, Q); hi = Math.min(hi, avail[i]); lo = Math.min(lo, hi); return { lo, hi, n: lo }; });
+  let left = need - R.reduce((s, x) => s + x.n, 0);
+  while (left > 0) { const c = R.filter(x => x.n < x.hi); if (!c.length) break; c[Math.floor(rng() * c.length)].n++; left--; }
+  return R.map(x => x.n);
+}
 function poolBank() {
   const m = srcMode();
   if (m === 'cart') { const c = new Set(CJ.cart.get()); return bank.filter(q => c.has(q.id)); }
-  if (m === 'spec') return bank.filter(q => SPEC.some(r => specMatch(r, q)));
+  if (m === 'spec') return specBaseBank().filter(q => SPEC.some(r => specMatch(r, q)));
   return bank.filter(matchesFilter);
 }
 function updatePoolInfo() { $('fCount').textContent = `${bank.filter(matchesFilter).length} de ${bank.length}`; $('nCartG').textContent = CJ.cart.get().length; }
+let specOpen = -1;
 function renderSpec() {
-  const opt = (k, cur) => `<option value="">—</option>` + [...new Set(bank.flatMap(q => k === 'curso' ? CJ.cursosOf(q) : [q[k]]).filter(Boolean))].sort().map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(valName(k, v))}</option>`).join('') + `<option value="∅" ${cur === '∅' ? 'selected' : ''}>(sin asignar)</option>`;
-  const fsel = (cur, d) => `<select data-${d}>${Object.entries(SPEC_FIELDS).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  $('specT').innerHTML = `<tr><td class="hint">Cantidad</td><td class="hint">Campo</td><td class="hint">Valor</td><td class="hint">y además (opcional)</td><td class="hint">Disponibles</td><td></td></tr>` + SPEC.map((r, i) => `<tr data-r="${i}">
-    <td><input type="number" min="0" value="${r.n}" data-n style="width:60px;min-width:0"></td><td>${fsel(r.f, 'f')}</td><td><select data-v>${opt(r.f, r.v)}</select></td>
-    <td><select data-f2><option value="">—</option>${Object.entries(SPEC_FIELDS).map(([k, l]) => `<option value="${k}" ${k === r.f2 ? 'selected' : ''}>${l}</option>`).join('')}</select>${r.f2 ? `<select data-v2>${opt(r.f2, r.v2)}</select>` : ''}</td>
-    <td class="hint">${bank.filter(q => !q.fixed && specMatch(r, q)).length}</td><td><button class="warn" data-del>✕</button></td></tr>`).join('');
-  const fixedN = bank.filter(q => q.fixed && SPEC.some(r => specMatch(r, q))).length, tot = SPEC.reduce((s, r) => s + (+r.n || 0), 0), Q = parseInt($('qPerForm').value, 10) || 12;
-  $('specInfo').innerHTML = `Suma: <b>${tot}</b> + ${fixedN} fijas = ${tot + fixedN} de ${Q} por forma` + (tot + fixedN !== Q ? ' <span class="badge">no coincide: ajusta la tabla o “Preguntas por forma”</span>' : ' ✓');
+  const B = specBaseBank(), Q = parseInt($('qPerForm').value, 10) || 12;
+  $('specBase').value = specBase();
+  const valsOf = k => [...new Set(B.flatMap(q => k === 'curso' ? CJ.cursosOf(q) : [q[k]]).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'es'));
+  const msel = (k, cur, i, d) => {
+    const sel = vals_(cur), all = valsOf(k).concat(B.some(q => !q[k]) ? ['∅'] : []);
+    const lab = sel.length ? sel.map(v => v === '∅' ? '(sin asignar)' : valName(k, v)).join(', ') : '— elegir —';
+    return `<details class="msel" data-${d}d ${specOpen === i + d ? 'open' : ''}><summary title="${esc(lab)}">${esc(lab.length > 38 ? lab.slice(0, 36) + '…' : lab)}</summary><div class="mselL">${all.map(v => `<label><input type="checkbox" data-${d} value="${esc(v)}" ${sel.includes(v) ? 'checked' : ''}> ${esc(v === '∅' ? '(sin asignar)' : valName(k, v))} <span class="hint">${B.filter(q => !q.fixed && (k === 'curso' ? CJ.inCurso(q, v) : v === '∅' ? !q[k] : q[k] === v)).length}</span></label>`).join('') || '<span class="hint">sin valores</span>'}</div></details>`;
+  };
+  const fsel = (F, cur, d, blank) => `<select data-${d}>${blank ? '<option value="">—</option>' : ''}${Object.entries(F).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const rows = SPEC.map((r, i) => { const [lo, hi] = specRange(r.n, Q), av = B.filter(q => !q.fixed && specMatch(r, q)).length; return { lo, hi, av }; });
+  $('specT').innerHTML = `<tr><td class="hint">Cantidad</td><td class="hint">Campo</td><td class="hint">Valor</td><td class="hint">y además (opcional)</td><td class="hint">Por forma</td><td class="hint">Disponibles</td><td></td></tr>` + SPEC.map((r, i) => `<tr data-r="${i}">
+    <td><input type="text" value="${esc(r.n)}" data-n style="width:78px;min-width:0" placeholder="4 · 8-9 · 60-80%"></td><td>${fsel(SPEC_FIELDS, r.f, 'f')}</td><td>${r.f === 'resto' ? '<span class="hint">lo que no cumple otra fila</span>' : msel(r.f, r.v, i, 'v')}</td>
+    <td>${fsel(SPEC_F2, r.f2, 'f2', true)}${r.f2 ? msel(r.f2, r.v2, i, 'v2') : ''}</td>
+    <td class="hint">${rows[i].lo === rows[i].hi ? rows[i].lo : rows[i].lo + '–' + rows[i].hi}</td>
+    <td class="hint">${rows[i].av}${rows[i].av < rows[i].hi ? ' <span class="badge">pocas</span>' : ''}</td><td><button class="warn" data-del>✕</button></td></tr>`).join('');
+  const fixedN = B.filter(q => q.fixed && SPEC.some(r => specMatch(r, q))).length, need = Q - fixedN;
+  const lo = rows.reduce((s, r) => s + Math.min(r.lo, r.av), 0), hi = rows.reduce((s, r) => s + Math.min(r.hi, r.av), 0);
+  const ok = lo <= need && need <= hi;
+  $('specInfo').innerHTML = `Por forma: ${lo === hi ? lo : lo + '–' + hi} de la tabla + ${fixedN} fijas; se necesitan ${need} + ${fixedN} = ${Q}` + (ok ? ' ✓' : ` <span class="badge">${lo > need ? 'la tabla pide de más' : 'la tabla no alcanza'}: ajusta las cantidades o “Preguntas por forma”</span>`) + (specBase() === 'cart' ? ` · base: ${B.length} elegidas` : '');
   $('specLoad').innerHTML = '<option value="">Tablas guardadas…</option>' + (BANKMETA.specs || []).map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('');
 }
 function saveSpec() { localStorage.setItem('gen_spec', JSON.stringify(SPEC)); }
 $('specT').addEventListener('change', e => {
-  const tr = e.target.closest('[data-r]'); if (!tr) return; const r = SPEC[+tr.dataset.r];
-  if (e.target.matches('[data-n]')) r.n = Math.max(0, parseInt(e.target.value, 10) || 0);
-  if (e.target.matches('[data-f]')) { r.f = e.target.value; r.v = ''; }
-  if (e.target.matches('[data-v]')) r.v = e.target.value;
-  if (e.target.matches('[data-f2]')) { r.f2 = e.target.value; r.v2 = ''; }
-  if (e.target.matches('[data-v2]')) r.v2 = e.target.value;
+  const tr = e.target.closest('[data-r]'); if (!tr) return; const i = +tr.dataset.r, r = SPEC[i];
+  if (e.target.matches('[data-n]')) r.n = e.target.value.trim();
+  if (e.target.matches('[data-f]')) { r.f = e.target.value; r.v = []; }
+  if (e.target.matches('[data-v]')) { r.v = [...tr.querySelectorAll('[data-v]:checked')].map(x => x.value); specOpen = i + 'v'; }
+  if (e.target.matches('[data-f2]')) { r.f2 = e.target.value; r.v2 = []; }
+  if (e.target.matches('[data-v2]')) { r.v2 = [...tr.querySelectorAll('[data-v2]:checked')].map(x => x.value); specOpen = i + 'v2'; }
   saveSpec(); setTimeout(renderBank, 0);
 });
+$('specT').addEventListener('toggle', e => { const d = e.target; if (!d.matches || !d.matches('details.msel')) return; const tr = d.closest('[data-r]'); const k = tr.dataset.r + (d.hasAttribute('data-v2d') ? 'v2' : 'v'); if (d.open) specOpen = k; else if (specOpen === k) specOpen = -1; }, true);
+$('specBase').addEventListener('change', e => { localStorage.setItem('gen_spec_base', e.target.value); renderBank(); });
 $('specT').addEventListener('click', e => { const tr = e.target.closest('[data-r]'); if (tr && e.target.matches('[data-del]')) { SPEC.splice(+tr.dataset.r, 1); saveSpec(); renderBank(); } });
-$('specAdd').addEventListener('click', () => { SPEC.push({ n: 1, f: 'tema', v: '' }); saveSpec(); renderBank(); });
-$('specSave').addEventListener('click', async () => { const name = prompt('Nombre de la tabla (p. ej. "Parcial 1 – Lab"):'); if (!name) return; BANKMETA.specs = (BANKMETA.specs || []).filter(s => s.name !== name).concat([{ name, rows: SPEC, Q: parseInt($('qPerForm').value, 10) }]); await CJ.saveBankMeta(BANKMETA); renderSpec(); });
-$('specLoad').addEventListener('change', e => { const s = (BANKMETA.specs || [])[+e.target.value]; if (!s) return; SPEC = JSON.parse(JSON.stringify(s.rows)); if (s.Q) $('qPerForm').value = s.Q; saveSpec(); renderBank(); renderSheetInfo(); });
+$('specAdd').addEventListener('click', () => { SPEC.push({ n: '1', f: 'tema', v: [] }); saveSpec(); renderBank(); });
+$('specSave').addEventListener('click', async () => { const name = prompt('Nombre de la tabla (p. ej. "Parcial 1 – Lab"):'); if (!name) return; BANKMETA.specs = (BANKMETA.specs || []).filter(s => s.name !== name).concat([{ name, rows: SPEC, Q: parseInt($('qPerForm').value, 10), base: specBase() }]); await CJ.saveBankMeta(BANKMETA); renderSpec(); });
+$('specLoad').addEventListener('change', e => { const s = (BANKMETA.specs || [])[+e.target.value]; if (!s) return; SPEC = JSON.parse(JSON.stringify(s.rows)); if (s.Q) $('qPerForm').value = s.Q; if (s.base) localStorage.setItem('gen_spec_base', s.base); saveSpec(); renderBank(); renderSheetInfo(); });
 function renderBank() {
   fillFilters(); updatePoolInfo();
   const m = srcMode(); $('srcFilter').classList.toggle('hidden', m !== 'filter'); $('srcSpec').classList.toggle('hidden', m !== 'spec');
@@ -761,8 +799,9 @@ function arrangeQuestion(q, target, K, gaps, rng) {
 function pickChosen(pool, need, usage, rng) {
   const rank = arr => arr.map(q => ({ q, k: usage.get(q.id) + rng() * 0.999 })).sort((a, b) => a.k - b.k).map(x => x.q);
   if (srcMode() !== 'spec' || !SPEC.length) return rank(pool).slice(0, need);
-  const out = [], used = new Set();
-  SPEC.forEach(r => { rank(pool.filter(q => !used.has(q.id) && specMatch(r, q))).slice(0, +r.n || 0).forEach(q => { out.push(q); used.add(q.id); }); });
+  const out = [], used = new Set(), Q = need + (pickChosen.fixedN || 0);
+  const tg = specTargets(need, Q, SPEC.map(r => pool.filter(q => specMatch(r, q)).length), rng);
+  SPEC.forEach((r, i) => { rank(pool.filter(q => !used.has(q.id) && specMatch(r, q))).slice(0, tg[i]).forEach(q => { out.push(q); used.add(q.id); }); });
   if (out.length < need) rank(pool.filter(q => !used.has(q.id))).slice(0, need - out.length).forEach(q => out.push(q));
   return out.slice(0, need);
 }
@@ -786,7 +825,7 @@ function generateForms() {
   const seedStr = $('seedInput').value.trim();
   const rng = mulberry32(hashSeed(seedStr + '|' + F + '|' + Q));
   const gaps = $('gapsChk').checked;
-  const need = Q - fixed.length;
+  const need = Q - fixed.length; pickChosen.fixedN = fixed.length;
   const usage = new Map(B.map(q => [q.id, 0]));
   const codes = parseCodes($('versionCodes').value, F);
   const letters = LETTERS.slice(0, K);
